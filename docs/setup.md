@@ -37,7 +37,7 @@ The entry itself has no entities: each subentry adds one, with its own device an
 entry under **Settings → Devices & services** and add them there:
 
 - [Conversation agent](conversation.md)
-- [AI task](ai-task.md)
+- [AI task](ai-task.md), also for images
 - [Speech to text](speech-to-text.md)
 - [Text to speech](text-to-speech.md)
 
