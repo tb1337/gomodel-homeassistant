@@ -81,7 +81,12 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         cls, config_entry: GoModelConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the flows of the subentries, one per kind of entity."""
-        return {"conversation": ConversationFlow, "stt": STTFlow, "tts": TTSFlow}
+        return {
+            "ai_task_data": AITaskDataFlow,
+            "conversation": ConversationFlow,
+            "stt": STTFlow,
+            "tts": TTSFlow,
+        }
 
     @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -242,6 +247,34 @@ class ConversationFlow(GoModelSubentryFlow):
             data_schema=self.add_suggested_values_to_schema(
                 schema, {**options, CONF_LLM_HASS_API: picked}
             ),
+        )
+
+
+class AITaskDataFlow(GoModelSubentryFlow):
+    """Add or change an AI task entity that generates data: a chat model."""
+
+    modes = CHAT_MODES
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add an AI task entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change an AI task entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model."""
+        if user_input is not None:
+            return self._save(user_input)
+        if reason := await self._fetch_models():
+            return self.async_abort(reason=reason)
+        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        schema = probatio.Schema({probatio.Required(CONF_MODEL): self._model_selector()})
+        return self.async_show_form(
+            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
         )
 
 

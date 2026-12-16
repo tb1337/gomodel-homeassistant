@@ -1,9 +1,12 @@
 """The base entities of the GoModel integration: one device per subentry, and the chat."""
 
+import base64
 import json
 import logging
+from mimetypes import guess_file_type
 from typing import TYPE_CHECKING, Any, Literal
 
+import probatio
 from homeassistant.components import conversation
 from homeassistant.const import CONF_MODEL
 from homeassistant.exceptions import HomeAssistantError
@@ -11,9 +14,18 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import llm
 from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from openai import APIConnectionError, AuthenticationError, OpenAIError, PermissionDeniedError
+from homeassistant.util import slugify
+from openai import (
+    APIConnectionError,
+    AuthenticationError,
+    Omit,
+    OpenAIError,
+    PermissionDeniedError,
+    omit,
+)
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
+    ChatCompletionContentPartParam,
     ChatCompletionFunctionToolParam,
     ChatCompletionMessage,
     ChatCompletionMessageFunctionToolCallParam,
@@ -23,17 +35,19 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_message_function_tool_call_param import Function
-from openai.types.shared_params import FunctionDefinition
-from probatio import to_openapi
+from openai.types.shared_params import FunctionDefinition, ResponseFormatJSONSchema
 
 from .client import chat_completions
 from .const import DOMAIN, MAX_TOOL_ITERATIONS
 from .coordinator import GoModelCoordinator
+from .schema import adjust_schema
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
+    from pathlib import Path
 
     from homeassistant.config_entries import ConfigSubentry
+    from openai.types.shared_params.response_format_json_schema import JSONSchema
 
     from .coordinator import GoModelConfigEntry
 
@@ -91,9 +105,21 @@ class GoModelEntity(CoordinatorEntity[GoModelCoordinator]):
 class GoModelChatEntity(GoModelEntity):
     """An entity that answers a chat log through GoModel's chat completions."""
 
-    async def _async_handle_chat_log(self, chat_log: conversation.ChatLog) -> None:
-        """Ask the model for an answer, and again after each round of tool calls."""
-        tools: list[ChatCompletionFunctionToolParam] = []
+    async def _async_handle_chat_log(
+        self,
+        chat_log: conversation.ChatLog,
+        structure_name: str | None = None,
+        structure: probatio.Schema | None = None,
+    ) -> None:
+        """Ask the model for an answer, and again after each round of tool calls.
+
+        Args:
+            chat_log: The conversation so far; the answer is added to it.
+            structure_name: The name of the structure, such as the task's.
+            structure: The structure the answer has to follow, as JSON.
+
+        """
+        tools: list[ChatCompletionFunctionToolParam] | Omit = omit
         if chat_log.llm_api:
             tools = [
                 _format_tool(tool, chat_log.llm_api.custom_serializer)
@@ -102,22 +128,31 @@ class GoModelChatEntity(GoModelEntity):
         messages = [
             message for content in chat_log.content if (message := _to_message(content)) is not None
         ]
+        last = chat_log.content[-1]
+        if isinstance(last, conversation.UserContent) and last.attachments:
+            files = [(attachment.path, attachment.mime_type) for attachment in last.attachments]
+            parts = await self.hass.async_add_executor_job(_file_parts, files)
+            messages[-1] = ChatCompletionUserMessageParam(
+                role="user", content=[{"type": "text", "text": last.content}, *parts]
+            )
+        response_format: ResponseFormatJSONSchema | Omit = omit
+        if structure:
+            response_format = ResponseFormatJSONSchema(
+                type="json_schema",
+                json_schema=_structured_output(structure_name or "", structure, chat_log.llm_api),
+            )
         create = chat_completions(self.coordinator.client).create
 
         for _ in range(MAX_TOOL_ITERATIONS):
-            if tools:
-                result = await self._request(
-                    create(
-                        model=self.model,
-                        messages=messages,
-                        tools=tools,
-                        user=chat_log.conversation_id,
-                    )
+            result = await self._request(
+                create(
+                    model=self.model,
+                    messages=messages,
+                    tools=tools,
+                    response_format=response_format,
+                    user=chat_log.conversation_id,
                 )
-            else:
-                result = await self._request(
-                    create(model=self.model, messages=messages, user=chat_log.conversation_id)
-                )
+            )
             if not result.choices:
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_answer")
             messages.extend(
@@ -136,11 +171,49 @@ class GoModelChatEntity(GoModelEntity):
         )
 
 
+def _structured_output(
+    name: str, structure: probatio.Schema, llm_api: llm.APIInstance | None
+) -> JSONSchema:
+    """Describe a structure as the strict JSON schema of a response format."""
+    schema = probatio.to_openapi(
+        structure,
+        custom_serializer=llm_api.custom_serializer if llm_api else llm.selector_serializer,
+        openapi_version="3.1.0",
+    )
+    adjust_schema(schema)
+    return {"name": slugify(name)[:64] or "response", "strict": True, "schema": schema}
+
+
+def _file_parts(files: list[tuple[Path, str]]) -> list[ChatCompletionContentPartParam]:
+    """Read images and PDFs as parts of a message; run in the executor."""
+    parts: list[ChatCompletionContentPartParam] = []
+    for path, known_type in files:
+        if not path.exists():
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="file_not_found",
+                translation_placeholders={"file_path": str(path)},
+            )
+        mime_type = known_type or guess_file_type(path)[0]
+        data = f"data:{mime_type};base64,{base64.b64encode(path.read_bytes()).decode()}"
+        if mime_type and mime_type.startswith("image/"):
+            parts.append({"type": "image_url", "image_url": {"url": data}})
+        elif mime_type == "application/pdf":
+            parts.append({"type": "file", "file": {"filename": path.name, "file_data": data}})
+        else:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_file_type",
+                translation_placeholders={"file_path": str(path)},
+            )
+    return parts
+
+
 def _format_tool(
     tool: llm.Tool, custom_serializer: Callable[[Any], Any] | None
 ) -> ChatCompletionFunctionToolParam:
     """Describe a tool of Home Assistant as a function of the chat completions."""
-    schema = to_openapi(
+    schema = probatio.to_openapi(
         tool.parameters, custom_serializer=custom_serializer, openapi_version="3.1.0"
     )
     function = FunctionDefinition(

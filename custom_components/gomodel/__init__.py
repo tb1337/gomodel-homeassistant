@@ -10,7 +10,12 @@ from .coordinator import GoModelConfigEntry, GoModelCoordinator
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-PLATFORMS: list[Platform] = [Platform.CONVERSATION, Platform.STT, Platform.TTS]
+PLATFORMS: list[Platform] = [
+    Platform.AI_TASK,
+    Platform.CONVERSATION,
+    Platform.STT,
+    Platform.TTS,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GoModelConfigEntry) -> None:

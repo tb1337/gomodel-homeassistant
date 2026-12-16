@@ -34,6 +34,31 @@
     }
   },
   "config_subentries": {
+    "ai_task_data": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The AI task entity is changed."
+      },
+      "entry_type": "AI task",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure AI task",
+        "user": "Add AI task"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Model"
+          },
+          "data_description": {
+            "model": "A chat model of GoModel that generates data, also from images and PDFs and in a structure. The list shows the models with the mode chat or responses, and those without a mode."
+          },
+          "description": "Pick the model that answers AI tasks."
+        }
+      }
+    },
     "conversation": {
       "abort": {
         "cannot_connect": "Failed to connect to GoModel.",
@@ -130,11 +155,20 @@
     }
   },
   "exceptions": {
+    "answer_no_json": {
+      "message": "The model's answer is no JSON of the structure."
+    },
     "cannot_connect": {
       "message": "Failed to connect to GoModel."
     },
+    "file_not_found": {
+      "message": "The file {file_path} is not there."
+    },
     "invalid_auth": {
       "message": "GoModel does not accept the API key."
+    },
+    "invalid_schema_reference": {
+      "message": "The structure refers to {reference}, which it does not have."
     },
     "invalid_tool_arguments": {
       "message": "The model called a tool with arguments that are no JSON."
@@ -144,6 +178,12 @@
     },
     "request_failed": {
       "message": "GoModel could not answer: {error}"
+    },
+    "unsupported_file_type": {
+      "message": "The file {file_path} is no image or PDF."
+    },
+    "unsupported_schema_reference": {
+      "message": "The structure refers to {reference}, which can only point within it."
     }
   }
 }

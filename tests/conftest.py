@@ -220,6 +220,12 @@ def stt_entry(stt_data: dict[str, Any]) -> MockConfigEntry:
 
 
 @pytest.fixture
+def ai_task_entry() -> MockConfigEntry:
+    """Return a config entry with one subentry of AI task data."""
+    return entry_with("ai_task_data", {CONF_MODEL: CHAT_MODEL}, CHAT_MODEL)
+
+
+@pytest.fixture
 def tts_data() -> dict[str, Any]:
     """Return the data of the text-to-speech subentry."""
     return {CONF_MODEL: SPEECH_MODEL, "voice": "voice-a"}
