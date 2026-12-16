@@ -23,9 +23,20 @@ as you like.
 
 ## When the integration asks GoModel
 
-The integration asks GoModel for its models whenever the entry sets up: when it is added, when
-Home Assistant starts and when the entry is reloaded. If GoModel does not answer, the entry tries
-again by itself.
+The integration asks GoModel for its models (`GET /v1/models`) whenever the entry sets up: when
+it is added, when Home Assistant starts and when the entry is reloaded. If GoModel does not
+answer, the entry tries again by itself.
+
+While the entry has entities, it asks again every hour, and every minute while GoModel does not
+answer; meanwhile the entities are unavailable. A request of an entity that GoModel does not
+answer counts the same.
+
+## The entities
+
+The entry itself has no entities: each subentry adds one, with its own device and model. Open the
+entry under **Settings → Devices & services** and add them there:
+
+- [Conversation agent](conversation.md)
 
 ## A new key
 

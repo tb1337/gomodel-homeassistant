@@ -14,6 +14,12 @@ Under **Settings → Devices & services**, the entry shows why it did not set up
 not answer, the entry tries again by itself. When GoModel refuses the key, enter a new one
 ([Setup](setup.md#a-new-key)).
 
+## An agent's list of models is empty or misses a model
+
+The list shows the models GoModel lists for the key (`GET /v1/models`) whose metadata names a
+fitting mode, and those without a mode. Check the key's model access in GoModel's dashboard, and
+the model's metadata on its **Models** page.
+
 ## The debug log
 
 Turn on debug logging under **Settings → Devices & services → GoModel → Enable debug logging**,

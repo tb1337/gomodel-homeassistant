@@ -4,11 +4,12 @@ The integration connects Home Assistant to [GoModel](https://github.com/ENTERPIL
 AI gateway that offers the models of many providers behind one OpenAI-compatible API. It talks to
 GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 
-One entry sets up one GoModel gateway, with an API key of it. For now the integration sets up and
-checks the connection; the features that use GoModel's models come next.
+One entry sets up one GoModel gateway, with an API key of it. Its subentries add the entities that
+use GoModel's models: conversation agents for Assist.
 
 - [Installation](installation.md)
 - [Setup](setup.md): the API key, the parameters, a new key
+- [Conversation agent](conversation.md): a model of GoModel answers in Assist
 - [Known limitations](limitations.md)
 - [Troubleshooting](troubleshooting.md): setup errors, the debug log
 - [Removal](removal.md)
