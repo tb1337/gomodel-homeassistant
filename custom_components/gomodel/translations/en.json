@@ -62,6 +62,37 @@
           "description": "Pick the model of the agent and what it may do."
         }
       }
+    },
+    "stt": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The speech-to-text entity is changed."
+      },
+      "entry_type": "Speech to text",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure speech to text",
+        "user": "Add speech to text"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "custom_prompt_keywords": "Own prompt and keywords",
+            "keywords": "Keywords",
+            "model": "Model",
+            "prompt": "Prompt"
+          },
+          "data_description": {
+            "custom_prompt_keywords": "Send a prompt and keywords with each recording.",
+            "keywords": "Words the model should recognize, separated by commas, such as names. This can be a template.",
+            "model": "A transcription model of GoModel. The list shows the models with the mode audio_transcription, and those without a mode.",
+            "prompt": "Text that guides the transcription, such as the spelling of names. This can be a template."
+          },
+          "description": "Pick the model that turns speech into text."
+        }
+      }
     }
   },
   "exceptions": {

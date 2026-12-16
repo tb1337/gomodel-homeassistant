@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import CONF_API_KEY, CONF_URL
 from homeassistant.helpers.httpx_client import get_async_client
 from openai import AsyncOpenAI, AuthenticationError, OpenAIError, PermissionDeniedError
+from openai.resources.audio.transcriptions import AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
 from openai.resources.models import AsyncModels
 
@@ -46,6 +47,11 @@ async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:
 def chat_completions(client: AsyncOpenAI) -> AsyncCompletions:
     """Return the chat completions of ``client`` (``POST /v1/chat/completions``)."""
     return AsyncCompletions(client)
+
+
+def transcriptions(client: AsyncOpenAI) -> AsyncTranscriptions:
+    """Return the transcriptions of ``client`` (``POST /v1/audio/transcriptions``)."""
+    return AsyncTranscriptions(client)
 
 
 def connect_error(err: OpenAIError) -> str:

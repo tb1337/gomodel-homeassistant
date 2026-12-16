@@ -2,6 +2,8 @@
 
 import json
 from dataclasses import dataclass, field
+from email.parser import BytesParser
+from email.policy import HTTP
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
@@ -15,7 +17,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gomodel.const import DOMAIN
 
-from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, MODELS
+from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, MODELS, TRANSCRIPTION_MODEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -58,6 +60,7 @@ class FakeGoModel:
     key: str = API_KEY
     failures: dict[str, int | None] = field(default_factory=dict)
     chat_replies: list[dict[str, Any]] = field(default_factory=list)
+    transcript: str = "Turn on the light."
     requests: list[httpx2.Request] = field(default_factory=list)
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -77,6 +80,8 @@ class FakeGoModel:
             return httpx2.Response(200, json={"object": "list", "data": models})
         if path == "/chat/completions":
             return httpx2.Response(200, json=self.chat_replies.pop(0))
+        if path == "/audio/transcriptions":
+            return httpx2.Response(200, json={"text": self.transcript})
         return _error(404)
 
     def bodies(self, path: str) -> list[dict[str, Any]]:
@@ -86,6 +91,24 @@ class FakeGoModel:
             for request in self.requests
             if request.url.path.removeprefix("/v1") == path
         ]
+
+    def forms(self, path: str) -> list[dict[str, list[bytes]]]:
+        """Return the fields of the multipart bodies sent to ``path``, each a list of values."""
+        forms: list[dict[str, list[bytes]]] = []
+        for request in self.requests:
+            if request.url.path.removeprefix("/v1") != path:
+                continue
+            head = f"Content-Type: {request.headers['Content-Type']}\r\n\r\n".encode()
+            message = BytesParser(policy=HTTP).parsebytes(head + request.content)
+            fields: dict[str, list[bytes]] = {}
+            for part in message.iter_parts():
+                payload = part.get_payload(decode=True)
+                assert isinstance(payload, bytes)
+                fields.setdefault(
+                    str(part.get_param("name", header="content-disposition")), []
+                ).append(payload)
+            forms.append(fields)
+        return forms
 
 
 def _error(status: int) -> httpx2.Response:
@@ -138,19 +161,31 @@ def conversation_data() -> dict[str, Any]:
     return {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "You answer briefly."}
 
 
-@pytest.fixture
-def conversation_entry(conversation_data: dict[str, Any]) -> MockConfigEntry:
-    """Return a config entry with one conversation subentry."""
+def entry_with(kind: str, data: dict[str, Any], title: str) -> MockConfigEntry:
+    """Return a config entry with one subentry of ``kind``."""
     return MockConfigEntry(
         domain=DOMAIN,
         title=HOST,
         data=ENTRY_DATA,
         subentries_data=[
-            ConfigSubentryData(
-                data=conversation_data,
-                subentry_type="conversation",
-                title=CHAT_MODEL,
-                unique_id=None,
-            )
+            ConfigSubentryData(data=data, subentry_type=kind, title=title, unique_id=None)
         ],
     )
+
+
+@pytest.fixture
+def stt_data() -> dict[str, Any]:
+    """Return the data of the speech-to-text subentry: no prompt, no keywords."""
+    return {CONF_MODEL: TRANSCRIPTION_MODEL, "custom_prompt_keywords": False}
+
+
+@pytest.fixture
+def stt_entry(stt_data: dict[str, Any]) -> MockConfigEntry:
+    """Return a config entry with one speech-to-text subentry."""
+    return entry_with("stt", stt_data, TRANSCRIPTION_MODEL)
+
+
+@pytest.fixture
+def conversation_entry(conversation_data: dict[str, Any]) -> MockConfigEntry:
+    """Return a config entry with one conversation subentry."""
+    return entry_with("conversation", conversation_data, CHAT_MODEL)

@@ -111,6 +111,8 @@ show_missing = true
 [tool.typos.default.extend-words]
 # Home Assistant's name for its instance.
 hass = "hass"
+# Bosnia's code in a language tag (`bs-BA`).
+BA = "BA"
 
 [tool.typos.files]
 # The German translation is no English to check.

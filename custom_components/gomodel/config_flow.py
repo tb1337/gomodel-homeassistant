@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, override
 from urllib.parse import urlsplit
 
 import probatio
+from homeassistant import data_entry_flow
 from homeassistant.config_entries import (
     SOURCE_USER,
     ConfigEntryState,
@@ -29,10 +30,20 @@ from homeassistant.helpers.selector import (
 from openai import OpenAIError
 
 from .client import connect_error, create_client, list_models
-from .const import CHAT_MODES, DOMAIN, RECOMMENDED_CONVERSATION_OPTIONS
+from .const import (
+    CHAT_MODES,
+    CONF_CUSTOM_PROMPT_KEYWORDS,
+    CONF_STT_KEYWORDS,
+    CONF_STT_PROMPT,
+    DOMAIN,
+    RECOMMENDED_CONVERSATION_OPTIONS,
+    TRANSCRIPTION_MODES,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from homeassistant.helpers.field_visibility import FieldCondition
 
     from .client import GoModelModel
     from .coordinator import GoModelConfigEntry
@@ -68,7 +79,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         cls, config_entry: GoModelConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the flows of the subentries, one per kind of entity."""
-        return {"conversation": ConversationFlow}
+        return {"conversation": ConversationFlow, "stt": STTFlow}
 
     @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -229,6 +240,48 @@ class ConversationFlow(GoModelSubentryFlow):
             data_schema=self.add_suggested_values_to_schema(
                 schema, {**options, CONF_LLM_HASS_API: picked}
             ),
+        )
+
+
+class STTFlow(GoModelSubentryFlow):
+    """Add or change a speech-to-text entity: a transcription model, its prompt and keywords."""
+
+    modes = TRANSCRIPTION_MODES
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a speech-to-text entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a speech-to-text entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model and, if wanted, a prompt and keywords."""
+        if user_input is not None:
+            for field in (CONF_STT_PROMPT, CONF_STT_KEYWORDS):
+                if not user_input.get(field):
+                    user_input.pop(field, None)
+            return self._save(user_input)
+        if reason := await self._fetch_models():
+            return self.async_abort(reason=reason)
+        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        custom: FieldCondition = {"field": CONF_CUSTOM_PROMPT_KEYWORDS, "value": True}
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_MODEL): self._model_selector(),
+                probatio.Required(
+                    CONF_CUSTOM_PROMPT_KEYWORDS,
+                    default=options.get(CONF_CUSTOM_PROMPT_KEYWORDS, False),
+                ): bool,
+                data_entry_flow.Optional(CONF_STT_PROMPT, visible=custom): TemplateSelector(),
+                data_entry_flow.Optional(CONF_STT_KEYWORDS, visible=custom): TemplateSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
         )
 
 
