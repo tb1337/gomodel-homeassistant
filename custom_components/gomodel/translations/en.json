@@ -2,7 +2,8 @@
   "config": {
     "abort": {
       "already_configured": "This GoModel gateway is already set up.",
-      "reauth_successful": "The new API key works."
+      "reauth_successful": "The new API key works.",
+      "reconfigure_successful": "GoModel's new address works."
     },
     "error": {
       "cannot_connect": "Failed to connect to GoModel.",
@@ -19,6 +20,16 @@
         },
         "description": "GoModel refuses the API key. Enter a new one.",
         "title": "New API key for {name}"
+      },
+      "reconfigure": {
+        "data": {
+          "url": "URL"
+        },
+        "data_description": {
+          "url": "The new address of GoModel, such as {example_url}. `/v1` is added when it is missing."
+        },
+        "description": "Change where Home Assistant reaches GoModel. The API key stays and has to work there too.",
+        "title": "Address of {name}"
       },
       "user": {
         "data": {

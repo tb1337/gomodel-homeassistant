@@ -9,6 +9,7 @@ from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CON
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import llm
 from homeassistant.helpers.selector import TextSelector
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gomodel.const import DOMAIN
 
@@ -33,7 +34,6 @@ if TYPE_CHECKING:
 
     from homeassistant.config_entries import SubentryFlowContext, SubentryFlowResult
     from homeassistant.core import HomeAssistant
-    from pytest_homeassistant.common import MockConfigEntry
 
     from .conftest import FakeGoModel
 
@@ -631,3 +631,71 @@ async def test_add_evaluate(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "example-provider/typed-decision"
+
+
+async def test_reconfigure(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """A new address is checked with the entry's key, kept and loaded."""
+    assert await setup_integration(hass, config_entry)
+
+    result = await config_entry.start_reconfigure_flow(hass)
+
+    assert result["step_id"] == "reconfigure"
+    assert result["description_placeholders"] == {
+        "example_url": "http://gomodel.example.com:8080",
+        "name": HOST,
+    }
+
+    gomodel.status = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "http://gomodel.example.org/"}
+    )
+
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    gomodel.status = 200
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "http://gomodel.example.org/"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {CONF_URL: "http://gomodel.example.org/v1", CONF_API_KEY: API_KEY}
+    assert str(config_entry.runtime_data.client.base_url) == "http://gomodel.example.org/v1/"
+
+
+async def test_reconfigure_same_address(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """The same address again is no conflict with the entry itself, and reloads it."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+    result = await config_entry.start_reconfigure_flow(hass)
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_URL: URL})
+
+    assert result["reason"] == "reconfigure_successful"
+    reload.assert_called_once_with(config_entry.entry_id)
+
+
+async def test_reconfigure_to_another_entry(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """The address of another entry is refused."""
+    assert gomodel
+    other = MockConfigEntry(
+        domain=DOMAIN, data={CONF_URL: "http://other.example.com/v1", CONF_API_KEY: API_KEY}
+    )
+    other.add_to_hass(hass)
+    assert await setup_integration(hass, config_entry)
+    result = await config_entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "http://other.example.com"}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

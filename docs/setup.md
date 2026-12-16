@@ -21,6 +21,11 @@ has to answer and take the key. Each address can be set up once.
 The entry is named after the host of the address, such as `gomodel.example.com:8080`; rename it
 as you like.
 
+## A new address
+
+**Reconfigure** on the entry changes the address. The key stays and has to work at the new address
+too; an address another entry has is refused.
+
 ## When the integration asks GoModel
 
 The integration asks GoModel for its models (`GET /v1/models`) whenever the entry sets up: when

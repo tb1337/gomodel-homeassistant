@@ -14,5 +14,4 @@
   shows after a reload.
 - The lists of models offer what GoModel's metadata names; a model GoModel lists with a wrong
   mode is missing, one without a mode is offered everywhere.
-- The address of an entry cannot be changed; remove the entry and add it again.
 - GoModel is not found on the network by itself; its address has to be entered.

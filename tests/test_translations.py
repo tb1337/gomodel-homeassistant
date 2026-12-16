@@ -198,6 +198,7 @@ async def test_forms_have_their_texts(
             await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER}),
         ),
         ("config", await config_entry.start_reauth_flow(hass)),
+        ("config", await config_entry.start_reconfigure_flow(hass)),
         *[
             (
                 kind,
