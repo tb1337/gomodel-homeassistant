@@ -59,6 +59,31 @@
         }
       }
     },
+    "ai_task_evaluate": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The evaluation is changed."
+      },
+      "entry_type": "AI task evaluation",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure evaluation",
+        "user": "Add evaluation"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Model"
+          },
+          "data_description": {
+            "model": "A decision model of GoModel, served by a provider of the type openai, jev, openrouter or azure. The list shows every model; type one that is missing."
+          },
+          "description": "Pick the model that answers evaluation questions with probabilities."
+        }
+      }
+    },
     "ai_task_image": {
       "abort": {
         "cannot_connect": "Failed to connect to GoModel.",
@@ -186,6 +211,9 @@
     "cannot_connect": {
       "message": "Failed to connect to GoModel."
     },
+    "decisions_unavailable": {
+      "message": "GoModel answers no decisions with {model}: it needs a provider of the type openai, jev, openrouter or azure, and the model has to be known."
+    },
     "file_not_found": {
       "message": "The file {file_path} is not there."
     },
@@ -204,8 +232,17 @@
     "no_image": {
       "message": "GoModel returned no image."
     },
+    "refused_question": {
+      "message": "The model refused the question {question}."
+    },
     "request_failed": {
       "message": "GoModel could not answer: {error}"
+    },
+    "unanswered_questions": {
+      "message": "The model did not answer {questions}."
+    },
+    "unexpected_answer": {
+      "message": "The model's answer to {question} does not fit the questions."
     },
     "unsupported_file_type": {
       "message": "The file {file_path} is no image or PDF."

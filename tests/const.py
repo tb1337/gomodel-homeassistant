@@ -15,6 +15,7 @@ PLAIN_MODEL: Final = "example-local-model"
 TRANSCRIPTION_MODEL: Final = "example-provider/example-transcribe"
 SPEECH_MODEL: Final = "example-provider/example-speech"
 IMAGE_MODEL: Final = "example-provider/example-image"
+DECISION_MODEL: Final = "example-provider/example-decision"
 
 VOICES: Final = [{"id": "voice-a", "name": "Voice A"}, {"id": "voice-b"}]
 

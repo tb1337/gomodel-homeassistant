@@ -21,6 +21,7 @@ from custom_components.gomodel.const import DOMAIN
 from .const import (
     API_KEY,
     CHAT_MODEL,
+    DECISION_MODEL,
     ENTRY_DATA,
     HOST,
     IMAGE_MODEL,
@@ -78,6 +79,7 @@ class FakeGoModel:
     failures: dict[str, int | None] = field(default_factory=dict)
     chat_replies: list[dict[str, Any]] = field(default_factory=list)
     transcript: str = "Turn on the light."
+    decision_reply: dict[str, Any] = field(default_factory=dict)
     image_reply: dict[str, Any] = field(
         default_factory=lambda: {
             "created": 0,
@@ -108,6 +110,7 @@ class FakeGoModel:
             "/audio/transcriptions": lambda: httpx2.Response(200, json={"text": self.transcript}),
             "/audio/voices": self._voices,
             "/images/generations": lambda: httpx2.Response(200, json=self.image_reply),
+            "/decisions": lambda: httpx2.Response(200, json=self.decision_reply),
             "/audio/speech": lambda: httpx2.Response(
                 200, content=SPEECH, headers={"Content-Type": "audio/mpeg"}
             ),
@@ -236,6 +239,12 @@ def stt_entry(stt_data: dict[str, Any]) -> MockConfigEntry:
 def ai_task_entry() -> MockConfigEntry:
     """Return a config entry with one subentry of AI task data."""
     return entry_with("ai_task_data", {CONF_MODEL: CHAT_MODEL}, CHAT_MODEL)
+
+
+@pytest.fixture
+def evaluate_entry() -> MockConfigEntry:
+    """Return a config entry with one subentry of AI task evaluation."""
+    return entry_with("ai_task_evaluate", {CONF_MODEL: DECISION_MODEL}, DECISION_MODEL)
 
 
 @pytest.fixture
