@@ -20,6 +20,7 @@ from .const import (
     ENTRY_DATA,
     HOST,
     IMAGE_MODEL,
+    MODELS,
     NEW_API_KEY,
     PLAIN_MODEL,
     SPEECH_MODEL,
@@ -605,3 +606,28 @@ async def test_add_image(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass.states.get("ai_task.example_provider_example_image") is not None
+
+
+async def test_add_evaluate(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """An evaluation offers every model, and a typed one."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "ai_task_evaluate"), context={"source": SOURCE_USER}
+    )
+
+    assert result["data_schema"] is not None
+    config = result["data_schema"].schema[CONF_MODEL].config
+    assert len(config["options"]) == len(MODELS)
+    assert config["custom_value"]
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: "example-provider/typed-decision"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "example-provider/typed-decision"

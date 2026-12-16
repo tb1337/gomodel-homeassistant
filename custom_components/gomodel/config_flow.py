@@ -84,6 +84,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the flows of the subentries, one per kind of entity."""
         return {
             "ai_task_data": AITaskDataFlow,
+            "ai_task_evaluate": AITaskEvaluateFlow,
             "ai_task_image": AITaskImageFlow,
             "conversation": ConversationFlow,
             "stt": STTFlow,
@@ -149,8 +150,8 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
 class GoModelSubentryFlow(ConfigSubentryFlow):
     """Add or change a subentry: one entity with a model GoModel offers."""
 
-    # The modes of the models the subentry offers.
-    modes: frozenset[str]
+    # The modes of the models the subentry offers; None offers every model.
+    modes: frozenset[str] | None
 
     def __init__(self) -> None:
         """Start without the models, which the form fetches."""
@@ -172,7 +173,11 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         except Exception:
             _LOGGER.exception("Unexpected error while fetching the models")
             return "unknown"
-        self.models = [model for model in models if not model.modes or model.modes & self.modes]
+        self.models = [
+            model
+            for model in models
+            if self.modes is None or not model.modes or model.modes & self.modes
+        ]
         return None
 
     def _model_selector(self, *, custom_value: bool = False) -> SelectSelector:
@@ -255,6 +260,9 @@ class ConversationFlow(GoModelSubentryFlow):
 class ModelOnlyFlow(GoModelSubentryFlow):
     """Add or change an entity that needs nothing but a model."""
 
+    # Whether a model GoModel does not list may be typed.
+    custom_model = False
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add the entity."""
         return await self.async_step_init(user_input)
@@ -272,7 +280,9 @@ class ModelOnlyFlow(GoModelSubentryFlow):
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
         options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
-        schema = probatio.Schema({probatio.Required(CONF_MODEL): self._model_selector()})
+        schema = probatio.Schema(
+            {probatio.Required(CONF_MODEL): self._model_selector(custom_value=self.custom_model)}
+        )
         return self.async_show_form(
             step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
         )
@@ -282,6 +292,16 @@ class AITaskDataFlow(ModelOnlyFlow):
     """Add or change an AI task entity that generates data: a chat model."""
 
     modes = CHAT_MODES
+
+
+class AITaskEvaluateFlow(ModelOnlyFlow):
+    """Add or change an AI task entity that evaluates: a decision model.
+
+    GoModel's metadata knows no mode of decisions: every model is offered, and one may be typed.
+    """
+
+    modes = None
+    custom_model = True
 
 
 class AITaskImageFlow(ModelOnlyFlow):

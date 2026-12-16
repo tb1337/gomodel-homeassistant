@@ -59,6 +59,31 @@
         }
       }
     },
+    "ai_task_evaluate": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Die Bewertung ist geändert."
+      },
+      "entry_type": "KI-Bewertung",
+      "initiate_flow": {
+        "reconfigure": "Bewertung ändern",
+        "user": "Bewertung hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Modell"
+          },
+          "data_description": {
+            "model": "Ein Entscheidungsmodell von GoModel, bedient von einem Provider vom Typ openai, jev, openrouter oder azure. Die Liste zeigt alle Modelle; ein fehlendes eintragen."
+          },
+          "description": "Das Modell wählen, das Bewertungsfragen mit Wahrscheinlichkeiten beantwortet."
+        }
+      }
+    },
     "ai_task_image": {
       "abort": {
         "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
@@ -186,6 +211,9 @@
     "cannot_connect": {
       "message": "Verbindung zu GoModel fehlgeschlagen."
     },
+    "decisions_unavailable": {
+      "message": "GoModel beantwortet mit {model} keine Decisions: Dafür braucht es einen Provider vom Typ openai, jev, openrouter oder azure, und das Modell muss bekannt sein."
+    },
     "file_not_found": {
       "message": "Die Datei {file_path} gibt es nicht."
     },
@@ -204,8 +232,17 @@
     "no_image": {
       "message": "GoModel hat kein Bild geliefert."
     },
+    "refused_question": {
+      "message": "Das Modell hat die Frage {question} abgelehnt."
+    },
     "request_failed": {
       "message": "GoModel konnte nicht antworten: {error}"
+    },
+    "unanswered_questions": {
+      "message": "Das Modell hat {questions} nicht beantwortet."
+    },
+    "unexpected_answer": {
+      "message": "Die Antwort des Modells auf {question} passt nicht zu den Fragen."
     },
     "unsupported_file_type": {
       "message": "Die Datei {file_path} ist kein Bild und kein PDF."
