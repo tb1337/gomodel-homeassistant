@@ -523,3 +523,59 @@ async def test_reconfigure_tts(
     assert result["reason"] == "reconfigure_successful"
     (subentry,) = tts_entry.get_subentries_of_type("tts")
     assert subentry.data == {CONF_MODEL: model, "voice": "voice-b"}
+
+
+async def test_add_ai_task(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """An AI task offers the chat models and those without a mode."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "ai_task_data"), context={"source": SOURCE_USER}
+    )
+
+    assert result["data_schema"] is not None
+    assert [
+        option["value"] for option in result["data_schema"].schema[CONF_MODEL].config["options"]
+    ] == [
+        CHAT_MODEL,
+        PLAIN_MODEL,
+    ]
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: CHAT_MODEL}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = config_entry.get_subentries_of_type("ai_task_data")
+    assert subentry.data == {CONF_MODEL: CHAT_MODEL}
+    assert hass.states.get("ai_task.example_provider_example_chat") is not None
+
+
+async def test_reconfigure_ai_task(
+    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
+) -> None:
+    """A changed AI task shows its model and keeps the new one."""
+    assert gomodel
+    assert await setup_integration(hass, ai_task_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (ai_task_entry.entry_id, "ai_task_data"),
+        context={
+            "source": SOURCE_RECONFIGURE,
+            "subentry_id": subentry_id(ai_task_entry, "ai_task_data"),
+        },
+    )
+
+    assert _suggested(result) == {CONF_MODEL: CHAT_MODEL}
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: PLAIN_MODEL}
+    )
+
+    assert result["reason"] == "reconfigure_successful"
+    (subentry,) = ai_task_entry.get_subentries_of_type("ai_task_data")
+    assert subentry.title == PLAIN_MODEL

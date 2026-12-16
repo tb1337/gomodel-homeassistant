@@ -1,5 +1,8 @@
 # Known limitations
 
+- An AI task with a structure asks for strict JSON; a model or provider without structured
+  outputs refuses the task or answers without the structure.
+- AI tasks take images and PDFs as attachments, nothing else.
 - The conversation agent waits for the whole answer before Assist speaks it; it does not
   stream.
 - GoModel names no languages or audio formats of a model: speech to text and text to speech

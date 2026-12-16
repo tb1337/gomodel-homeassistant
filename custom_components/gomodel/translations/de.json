@@ -34,6 +34,31 @@
     }
   },
   "config_subentries": {
+    "ai_task_data": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Die KI-Aufgaben-Entität ist geändert."
+      },
+      "entry_type": "KI-Aufgabe",
+      "initiate_flow": {
+        "reconfigure": "KI-Aufgabe ändern",
+        "user": "KI-Aufgabe hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Modell"
+          },
+          "data_description": {
+            "model": "Ein Chat-Modell von GoModel, das Daten erzeugt, auch aus Bildern und PDFs und in einer Struktur. Die Liste zeigt die Modelle mit dem Modus chat oder responses und die ohne Modus."
+          },
+          "description": "Das Modell wählen, das KI-Aufgaben beantwortet."
+        }
+      }
+    },
     "conversation": {
       "abort": {
         "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
@@ -130,11 +155,20 @@
     }
   },
   "exceptions": {
+    "answer_no_json": {
+      "message": "Die Antwort des Modells ist kein JSON der Struktur."
+    },
     "cannot_connect": {
       "message": "Verbindung zu GoModel fehlgeschlagen."
     },
+    "file_not_found": {
+      "message": "Die Datei {file_path} gibt es nicht."
+    },
     "invalid_auth": {
       "message": "GoModel akzeptiert den API-Schlüssel nicht."
+    },
+    "invalid_schema_reference": {
+      "message": "Die Struktur verweist auf {reference}, das sie nicht hat."
     },
     "invalid_tool_arguments": {
       "message": "Das Modell hat ein Werkzeug mit Argumenten aufgerufen, die kein JSON sind."
@@ -144,6 +178,12 @@
     },
     "request_failed": {
       "message": "GoModel konnte nicht antworten: {error}"
+    },
+    "unsupported_file_type": {
+      "message": "Die Datei {file_path} ist kein Bild und kein PDF."
+    },
+    "unsupported_schema_reference": {
+      "message": "Die Struktur verweist auf {reference}; ein Verweis kann nur in sie selbst zeigen."
     }
   }
 }
