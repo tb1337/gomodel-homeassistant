@@ -20,6 +20,12 @@ The list shows the models GoModel lists for the key (`GET /v1/models`) whose met
 fitting mode, and those without a mode. Check the key's model access in GoModel's dashboard, and
 the model's metadata on its **Models** page.
 
+## The diagnostics
+
+**Download diagnostics** in the entry's menu saves a file for a problem report: the entry's
+subentries with their types, models and options, and whether GoModel answers. The API key, the
+address, prompts and keywords are left out.
+
 ## The debug log
 
 Turn on debug logging under **Settings → Devices & services → GoModel → Enable debug logging**,

@@ -4,6 +4,7 @@
 
 [![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-custom%20repository-41BDF5.svg)](#installation)
 [![Release](https://img.shields.io/github/v/release/tb1337/gomodel-homeassistant)](https://github.com/tb1337/gomodel-homeassistant/releases)
+[![Quality scale: Platinum](https://img.shields.io/badge/quality%20scale-platinum-E5E4E2.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
 [![License: MIT](https://img.shields.io/github/license/tb1337/gomodel-homeassistant)](LICENSE)
 
 Connects Home Assistant to [GoModel](https://github.com/ENTERPILOT/GOModel), the AI gateway that
@@ -11,8 +12,9 @@ offers the models of many providers behind one OpenAI-compatible API. The integr
 GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 
 > [!NOTE]
-> The integration is at its start. More features that use GoModel's models in Home Assistant
-> come next.
+> The integration is new. It meets every rule of Home Assistant's
+> [quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
+> up to Platinum.
 
 ## Features
 
@@ -60,7 +62,8 @@ model and its voice.
 
 ## Documentation
 
-The full documentation is in [`docs/`](docs/README.md): [installation](docs/installation.md),
+The full documentation is in [`docs/`](docs/README.md): [use cases](docs/use-cases.md),
+[supported functions](docs/supported.md), [installation](docs/installation.md),
 [setup](docs/setup.md), [conversation agent](docs/conversation.md), [AI task](docs/ai-task.md),
 [speech to text](docs/speech-to-text.md), [text to speech](docs/text-to-speech.md),
 [limitations](docs/limitations.md),

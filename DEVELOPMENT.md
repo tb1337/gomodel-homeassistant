@@ -32,7 +32,7 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 
 | Path | Content |
 | --- | --- |
-| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication, and the flows of the subentries), `entity.py` (the base entity of a subentry, and the chat over chat completions with tool calls, structures and attachments), `schema.py` (a structure made fit for strict structured outputs), `conversation.py` (the conversation agents), `ai_task.py` (the AI tasks that generate data, those that generate images through `/v1/images/generations`, and those that evaluate through `/v1/decisions`), `stt.py` (speech to text), `tts.py` (text to speech, with the voices GoModel lists), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule), `brand/` (the icon) |
+| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication and reconfiguration, and the flows of the subentries), `diagnostics.py`, `entity.py` (the base entity of a subentry, and the chat over chat completions with tool calls, structures and attachments), `schema.py` (a structure made fit for strict structured outputs), `conversation.py` (the conversation agents), `ai_task.py` (the AI tasks that generate data, those that generate images through `/v1/images/generations`, and those that evaluate through `/v1/decisions`), `stt.py` (speech to text), `tts.py` (text to speech, with the voices GoModel lists), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule; all done or exempt, Platinum in `manifest.json`), `brand/` (the icon) |
 | `docs/` | The user documentation, after the `docs-*` rules of the quality scale |
 | `hacs.json` | What the Marketplace reads: name, Home Assistant from 2026.11.0, a release as `gomodel.zip` |
 | `tests/` | pytest with the fixtures of `pytest-homeassistant` (`hass`, `MockConfigEntry`, …); `FakeGoModel` in `tests/conftest.py` answers the client's requests; `setup_integration` in `tests/__init__.py` sets an entry up; `tests/ruff.toml` adjusts the rules for tests |
@@ -64,8 +64,8 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
   it and keeps the pin in `pyproject.toml` from falling below it. CI tests twice: against
   `uv.lock` (the newest release) and, in `tests-minimum`, against the minimum of `hacs.json`.
 - The integration aims at the highest tier of Home Assistant's quality scale (Platinum);
-  `quality_scale.yaml` holds the state of every rule, a rule not done with a comment why.
-  `manifest.json` claims a tier only once every rule of it is done. Nobody else checks the tier:
+  `quality_scale.yaml` holds the state of every rule, an exempt one with a comment why; a test
+  holds every rule done or exempt and Platinum in `manifest.json`. Nobody else checks the tier:
   a rule is `done` only with the code, the tests and the documentation it asks for. mypy runs with
   what Home Assistant adds to strict for its own integrations (`pyproject.toml`), but for its two
   plugins: the integration builds no pydantic models, and `enum_identity_compare` only the
