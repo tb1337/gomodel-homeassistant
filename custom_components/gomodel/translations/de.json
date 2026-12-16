@@ -62,6 +62,37 @@
           "description": "Das Modell des Agenten wählen und was er darf."
         }
       }
+    },
+    "stt": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Die Sprache-zu-Text-Entität ist geändert."
+      },
+      "entry_type": "Sprache zu Text",
+      "initiate_flow": {
+        "reconfigure": "Sprache zu Text ändern",
+        "user": "Sprache zu Text hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "custom_prompt_keywords": "Eigener Prompt und Schlüsselwörter",
+            "keywords": "Schlüsselwörter",
+            "model": "Modell",
+            "prompt": "Prompt"
+          },
+          "data_description": {
+            "custom_prompt_keywords": "Mit jeder Aufnahme einen Prompt und Schlüsselwörter senden.",
+            "keywords": "Wörter, die das Modell erkennen soll, durch Kommas getrennt, etwa Namen. Das kann ein Template sein.",
+            "model": "Ein Transkriptionsmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus audio_transcription und die ohne Modus.",
+            "prompt": "Text, der die Transkription lenkt, etwa die Schreibweise von Namen. Das kann ein Template sein."
+          },
+          "description": "Das Modell wählen, das Sprache in Text umwandelt."
+        }
+      }
     }
   },
   "exceptions": {

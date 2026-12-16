@@ -12,11 +12,13 @@ NEW_API_KEY: Final = "sk-example-new-key"
 CHAT_MODEL: Final = "example-provider/example-chat"
 EMBEDDING_MODEL: Final = "example-provider/example-embedding"
 PLAIN_MODEL: Final = "example-local-model"
+TRANSCRIPTION_MODEL: Final = "example-provider/example-transcribe"
 
 # The models with GoModel's metadata; a model without metadata is offered to every subentry.
 MODELS: Final[list[dict[str, Any]]] = [
     {"id": CHAT_MODEL, "metadata": {"display_name": "Example Chat", "modes": ["chat"]}},
     {"id": EMBEDDING_MODEL, "metadata": {"modes": ["embedding"]}},
+    {"id": TRANSCRIPTION_MODEL, "metadata": {"modes": ["audio_transcription"]}},
     {"id": PLAIN_MODEL},
 ]
 

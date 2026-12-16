@@ -13,7 +13,16 @@ from custom_components.gomodel.const import DOMAIN
 
 from . import setup_integration
 from .conftest import subentry_id
-from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, NEW_API_KEY, PLAIN_MODEL, URL
+from .const import (
+    API_KEY,
+    CHAT_MODEL,
+    ENTRY_DATA,
+    HOST,
+    NEW_API_KEY,
+    PLAIN_MODEL,
+    TRANSCRIPTION_MODEL,
+    URL,
+)
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock
@@ -316,3 +325,75 @@ async def test_reauth_same_key_reloads(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     reload.assert_called_once_with(config_entry.entry_id)
+
+
+async def test_add_stt(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """Speech to text offers the transcription models; empty prompt and keywords are dropped."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "stt"), context={"source": SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["data_schema"] is not None
+    assert [
+        option["value"] for option in result["data_schema"].schema[CONF_MODEL].config["options"]
+    ] == [
+        TRANSCRIPTION_MODEL,
+        PLAIN_MODEL,
+    ]
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            CONF_MODEL: TRANSCRIPTION_MODEL,
+            "custom_prompt_keywords": True,
+            "prompt": "",
+            "keywords": "",
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = config_entry.get_subentries_of_type("stt")
+    assert subentry.title == TRANSCRIPTION_MODEL
+    assert subentry.data == {CONF_MODEL: TRANSCRIPTION_MODEL, "custom_prompt_keywords": True}
+    assert hass.states.get("stt.example_provider_example_transcribe") is not None
+
+
+@pytest.mark.parametrize(
+    "stt_data",
+    [{CONF_MODEL: TRANSCRIPTION_MODEL, "custom_prompt_keywords": True, "prompt": "Names: Anna"}],
+)
+async def test_reconfigure_stt(
+    hass: HomeAssistant, gomodel: FakeGoModel, stt_entry: MockConfigEntry
+) -> None:
+    """A changed speech-to-text entity shows its options; hidden prompt and keywords are gone."""
+    assert gomodel
+    assert await setup_integration(hass, stt_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (stt_entry.entry_id, "stt"),
+        context={"source": SOURCE_RECONFIGURE, "subentry_id": subentry_id(stt_entry, "stt")},
+    )
+
+    assert _suggested(result) == {
+        CONF_MODEL: TRANSCRIPTION_MODEL,
+        "custom_prompt_keywords": True,
+        "prompt": "Names: Anna",
+    }
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {CONF_MODEL: PLAIN_MODEL, "custom_prompt_keywords": False, "prompt": "Names: Anna"},
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    (subentry,) = stt_entry.get_subentries_of_type("stt")
+    # Home Assistant drops the fields the toggle hides.
+    assert subentry.data == {CONF_MODEL: PLAIN_MODEL, "custom_prompt_keywords": False}
