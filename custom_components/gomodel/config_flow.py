@@ -27,16 +27,18 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
-from openai import OpenAIError
+from openai import BadRequestError, OpenAIError
 
-from .client import connect_error, create_client, list_models
+from .client import connect_error, create_client, list_models, list_voices
 from .const import (
     CHAT_MODES,
     CONF_CUSTOM_PROMPT_KEYWORDS,
     CONF_STT_KEYWORDS,
     CONF_STT_PROMPT,
+    CONF_VOICE,
     DOMAIN,
     RECOMMENDED_CONVERSATION_OPTIONS,
+    SPEECH_MODES,
     TRANSCRIPTION_MODES,
 )
 
@@ -79,7 +81,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         cls, config_entry: GoModelConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
         """Return the flows of the subentries, one per kind of entity."""
-        return {"conversation": ConversationFlow, "stt": STTFlow}
+        return {"conversation": ConversationFlow, "stt": STTFlow, "tts": TTSFlow}
 
     @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -282,6 +284,84 @@ class STTFlow(GoModelSubentryFlow):
         )
         return self.async_show_form(
             step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
+        )
+
+
+class TTSFlow(GoModelSubentryFlow):
+    """Add or change a text-to-speech entity: a speech model, then one of its voices."""
+
+    modes = SPEECH_MODES
+
+    def __init__(self) -> None:
+        """Start without the model, which the first step asks for."""
+        super().__init__()
+        self.data: dict[str, Any] = {}
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a text-to-speech entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a text-to-speech entity."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model."""
+        if user_input is not None:
+            self.data = user_input
+            return await self.async_step_voice()
+        if reason := await self._fetch_models():
+            return self.async_abort(reason=reason)
+        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        schema = probatio.Schema({probatio.Required(CONF_MODEL): self._model_selector()})
+        return self.async_show_form(
+            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
+        )
+
+    async def async_step_voice(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Ask for a voice of the model; type one where GoModel lists none."""
+        if user_input is not None:
+            return self._save({**self.data, CONF_VOICE: user_input[CONF_VOICE].strip()})
+        entry: GoModelConfigEntry = self._get_entry()
+        try:
+            voices = await list_voices(entry.runtime_data.client, self.data[CONF_MODEL])
+        except BadRequestError:
+            # The model's provider lists no voices.
+            voices = []
+        except OpenAIError as err:
+            return self.async_abort(reason=connect_error(err))
+        selector: SelectSelector | TextSelector = TextSelector()
+        if voices:
+            selector = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(
+                            value=voice.id,
+                            label=voice.id
+                            if voice.name == voice.id
+                            else f"{voice.name} ({voice.id})",
+                        )
+                        for voice in voices
+                    ],
+                    custom_value=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        suggested = {}
+        if not self._is_new:
+            current = self._get_reconfigure_subentry().data
+            if current[CONF_MODEL] == self.data[CONF_MODEL]:
+                suggested = {CONF_VOICE: current[CONF_VOICE]}
+        return self.async_show_form(
+            step_id="voice",
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema({probatio.Required(CONF_VOICE): selector}), suggested
+            ),
+            description_placeholders={"model": self.data[CONF_MODEL]},
         )
 
 

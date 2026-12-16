@@ -18,10 +18,13 @@ dependencies = []
 [dependency-groups]
 dev = [
     "covdefaults>=2.3.0",
-    # The requirements of Home Assistant's conversation, which the integration depends on.
+    # The requirements of Home Assistant's conversation and tts with its ffmpeg, which the
+    # integration's platforms load.
     "gazetteer-matcher>=1.1.0",
+    "ha-ffmpeg>=3.2.2",
     "hassil>=3.12.1",
     "home-assistant-intents>=2026.10.27",
+    "mutagen>=1.48.1",
     "mypy>=2.4.1",
     # The lower bound of manifest.json: the openai of the minimum Home Assistant.
     "openai==3.26.0",

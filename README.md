@@ -20,6 +20,7 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
   tools to control Home Assistant
 - **Speech to text** for Assist, with a transcription model of GoModel and, if you like, a prompt
   and keywords
+- **Text to speech** with a speech model of GoModel, in one of the voices GoModel lists for it
 
 ## Requirements
 
@@ -51,13 +52,14 @@ Go to **Settings → Devices & services**, select **Add integration** and choose
 | **API key** | GoModel's master key or a key made in its dashboard |
 
 Then add the entities to the entry: **Add conversation agent** picks a model, the instructions and
-the AI tools; **Add speech to text** a transcription model.
+the AI tools; **Add speech to text** a transcription model; **Add text to speech** a speech
+model and its voice.
 
 ## Documentation
 
 The full documentation is in [`docs/`](docs/README.md): [installation](docs/installation.md),
 [setup](docs/setup.md), [conversation agent](docs/conversation.md),
-[speech to text](docs/speech-to-text.md),
+[speech to text](docs/speech-to-text.md), [text to speech](docs/text-to-speech.md),
 [limitations](docs/limitations.md),
 [troubleshooting](docs/troubleshooting.md), [removal](docs/removal.md).
 

@@ -38,6 +38,7 @@ entry under **Settings → Devices & services** and add them there:
 
 - [Conversation agent](conversation.md)
 - [Speech to text](speech-to-text.md)
+- [Text to speech](text-to-speech.md)
 
 ## A new key
 
