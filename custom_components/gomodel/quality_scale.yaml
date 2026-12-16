@@ -42,9 +42,7 @@ rules:
   reauthentication-flow: done
   test-coverage: done
   devices: done
-  diagnostics:
-    status: todo
-    comment: The diagnostics come once every feature is there.
+  diagnostics: done
   discovery:
     status: exempt
     comment: GoModel does not announce itself on the network (no mDNS, no SSDP).
@@ -52,46 +50,38 @@ rules:
     status: exempt
     comment: GoModel does not announce itself on the network (no mDNS, no SSDP).
   docs-data-update: done
-  docs-examples:
-    status: todo
-    comment: The pages come once every feature is there.
+  docs-examples: done
   docs-known-limitations: done
-  docs-supported-devices:
-    status: todo
-    comment: The pages come once every feature is there.
+  docs-supported-devices: done
   docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases:
-    status: todo
-    comment: The pages come once every feature is there.
+  docs-use-cases: done
   dynamic-devices:
     status: exempt
-    comment: An entry is one GoModel gateway.
+    comment: Devices come from subentries the user adds, not from GoModel.
   entity-category:
-    status: todo
-    comment: Checked once every platform is there.
+    status: exempt
+    comment: The entities are primary ones (agents, speech and AI tasks).
   entity-device-class:
-    status: todo
-    comment: Checked once every platform is there.
+    status: exempt
+    comment: No device class fits conversation, speech or AI task entities.
   entity-disabled-by-default:
-    status: todo
-    comment: Checked once every platform is there.
+    status: exempt
+    comment: Each subentry adds the one entity it was added for.
   entity-translations:
-    status: todo
-    comment: Checked once every platform is there.
+    status: exempt
+    comment: Each entity is named after its subentry's model, which needs no translation.
   exception-translations: done
   icon-translations:
-    status: todo
-    comment: Checked once every platform is there.
-  reconfiguration-flow:
-    status: todo
-    comment: The address cannot be changed yet; the entry has to be added again.
+    status: exempt
+    comment: The entities keep the icons of their platforms.
+  reconfiguration-flow: done
   repair-issues:
-    status: todo
-    comment: Checked once every feature is there.
+    status: exempt
+    comment: Nothing to repair outside the flows; a refused key goes through the reauthentication.
   stale-devices:
     status: exempt
-    comment: An entry is one GoModel gateway.
+    comment: A device belongs to a subentry and is removed with it.
   async-dependency: done
   inject-websession: done
   strict-typing: done

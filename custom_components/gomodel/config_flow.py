@@ -66,6 +66,9 @@ USER_SCHEMA = probatio.Schema(
     }
 )
 KEY_SCHEMA = probatio.Schema(_KEY)
+URL_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL))}
+)
 
 PLACEHOLDERS = {"example_url": "http://gomodel.example.com:8080"}
 
@@ -121,19 +124,42 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             key = user_input[CONF_API_KEY].strip()
             if not (errors := await self._check({**entry.data, CONF_API_KEY: key})):
-                # The update listener reloads a loaded entry whose key changes; any other is
-                # reloaded here.
-                reload = entry.data[CONF_API_KEY] == key or not entry.update_listeners
-                result = self.async_update_and_abort(entry, data_updates={CONF_API_KEY: key})
-                if reload:
-                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
-                return result
+                return self._update(entry, {CONF_API_KEY: key})
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=KEY_SCHEMA,
             errors=errors,
             description_placeholders={"name": entry.title},
         )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the address; the key stays and has to work there too."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            url = _normalized(user_input[CONF_URL])
+            if url != entry.data[CONF_URL]:
+                self._async_abort_entries_match({CONF_URL: url})
+            if not (errors := await self._check({**entry.data, CONF_URL: url})):
+                return self._update(entry, {CONF_URL: url})
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(URL_SCHEMA, user_input or entry.data),
+            errors=errors,
+            description_placeholders={**PLACEHOLDERS, "name": entry.title},
+        )
+
+    def _update(self, entry: GoModelConfigEntry, updates: dict[str, Any]) -> ConfigFlowResult:
+        """Keep the changed data and reload the entry once."""
+        # The update listener reloads a loaded entry whose data changes; any other is reloaded
+        # here.
+        reload = updates.items() <= entry.data.items() or not entry.update_listeners
+        result = self.async_update_and_abort(entry, data_updates=updates)
+        if reload:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
 
     async def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
         """Ask GoModel at ``data`` for its models and return the error to show, if any."""

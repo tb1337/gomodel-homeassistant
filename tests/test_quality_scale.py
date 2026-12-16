@@ -117,24 +117,20 @@ def _requirement(name: str) -> str:
     return versions[0]
 
 
-def test_every_rule_done_todo_or_exempt() -> None:
-    """The file names every rule; a rule not done says why, and the manifest claims no tier."""
+def test_every_rule_done_or_exempt() -> None:
+    """The file names every rule, and the tier of the manifest has none open below it."""
     rules = load_yaml_dict(str(INTEGRATION / "quality_scale.yaml"))["rules"]
 
-    open_without_reason = [
+    undone = [
         name
         for name, state in rules.items()
         if state != "done"
-        and not (
-            isinstance(state, dict)
-            and state.get("status") in {"todo", "exempt"}
-            and state.get("comment")
-        )
+        and not (isinstance(state, dict) and state.get("status") == "exempt" and state["comment"])
     ]
 
     assert set(rules) == RULES
-    assert not open_without_reason
-    assert "quality_scale" not in MANIFEST
+    assert MANIFEST["quality_scale"] == "platinum"
+    assert not undone
 
 
 def test_entry_parameter_typed() -> None:

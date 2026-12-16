@@ -2,7 +2,8 @@
   "config": {
     "abort": {
       "already_configured": "Dieses GoModel-Gateway ist bereits eingerichtet.",
-      "reauth_successful": "Der neue API-Schlüssel funktioniert."
+      "reauth_successful": "Der neue API-Schlüssel funktioniert.",
+      "reconfigure_successful": "Die neue Adresse von GoModel funktioniert."
     },
     "error": {
       "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
@@ -19,6 +20,16 @@
         },
         "description": "GoModel lehnt den API-Schlüssel ab. Einen neuen eintragen.",
         "title": "Neuer API-Schlüssel für {name}"
+      },
+      "reconfigure": {
+        "data": {
+          "url": "URL"
+        },
+        "data_description": {
+          "url": "Die neue Adresse von GoModel, etwa {example_url}. Fehlt `/v1`, wird es ergänzt."
+        },
+        "description": "Ändern, wo Home Assistant GoModel erreicht. Der API-Schlüssel bleibt und muss dort auch funktionieren.",
+        "title": "Adresse von {name}"
       },
       "user": {
         "data": {
