@@ -1,0 +1,45 @@
+name: Release
+
+# Publishing a release on GitHub sets the version from its tag in manifest.json and attaches the
+# integration as gomodel.zip, which the Marketplace downloads (hacs.json: zip_release).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    name: Attach gomodel.zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set the version from the tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # The tag is vX.Y.Z, or the release stops.
+          if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error title=Bad tag::The tag ${TAG} is not of the form vX.Y.Z"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          manifest=custom_components/gomodel/manifest.json
+          jq --arg version "$version" '.version = $version' "$manifest" > manifest.json.new
+          mv manifest.json.new "$manifest"
+          jq -e --arg version "$version" '.version == $version' "$manifest"
+      # The files of the integration at the top of the archive.
+      - name: Pack the integration
+        working-directory: custom_components/gomodel
+        run: zip -r "${GITHUB_WORKSPACE}/gomodel.zip" . -x '*__pycache__*'
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" gomodel.zip --clobber --repo "$GITHUB_REPOSITORY"

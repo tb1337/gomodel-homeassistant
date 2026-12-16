@@ -1,0 +1,44 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Dieses GoModel-Gateway ist bereits eingerichtet.",
+      "reauth_successful": "Der neue API-Schlüssel funktioniert."
+    },
+    "error": {
+      "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+      "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+      "unknown": "Unerwarteter Fehler."
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "api_key": "API-Schlüssel"
+        },
+        "data_description": {
+          "api_key": "Ein neuer Schlüssel von GoModel: sein Master-Key oder ein Schlüssel aus seinem Dashboard."
+        },
+        "description": "GoModel lehnt den API-Schlüssel ab. Einen neuen eintragen.",
+        "title": "Neuer API-Schlüssel für {name}"
+      },
+      "user": {
+        "data": {
+          "api_key": "API-Schlüssel",
+          "url": "URL"
+        },
+        "data_description": {
+          "api_key": "Der Master-Key von GoModel oder ein Schlüssel aus seinem Dashboard.",
+          "url": "Die Adresse von GoModel, etwa {example_url}. Fehlt `/v1`, wird es ergänzt."
+        },
+        "description": "Home Assistant mit einem GoModel-Gateway verbinden."
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Verbindung zu GoModel fehlgeschlagen."
+    },
+    "invalid_auth": {
+      "message": "GoModel akzeptiert den API-Schlüssel nicht."
+    }
+  }
+}

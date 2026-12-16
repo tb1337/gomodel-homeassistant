@@ -1,0 +1,71 @@
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+# The runs of one pull request are serialised, not cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr_labels:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The pull request has a category label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MAX_ATTEMPTS: "8"
+          RETRY_DELAY: "5"
+          VALID_LABELS: >-
+            breaking-change bugfix ci dependencies dev-deps documentation
+            enhancement maintenance new-feature performance refactor
+        run: |
+          # Wait for the labels before calling the pull request unlabelled.
+          matched=""
+          count=0
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            if ! labels="$(gh api "repos/${PR_REPO}/pulls/${PR_NUMBER}" --jq '.labels[].name')"; then
+              labels=""
+            fi
+
+            while IFS= read -r label; do
+              [ -n "$label" ] || continue
+              for valid in $VALID_LABELS; do
+                if [ "$label" = "$valid" ]; then
+                  matched="${matched:+$matched, }$label"
+                  count=$((count + 1))
+                fi
+              done
+            done <<< "$labels"
+
+            if [ -n "$matched" ]; then
+              break
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              echo "No category label yet (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${RETRY_DELAY}s"
+              sleep "$RETRY_DELAY"
+            fi
+          done
+
+          if [ -z "$matched" ]; then
+            echo "::error title=Missing label::This pull request needs one of these labels: ${VALID_LABELS}"
+            exit 1
+          fi
+
+          # A second category label fails the check.
+          if [ "$count" -gt 1 ]; then
+            echo "::error title=Too many labels::This pull request needs exactly one category label, it has ${count}: ${matched}"
+            exit 1
+          fi
+
+          echo "Category label: ${matched}"

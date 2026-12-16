@@ -1,0 +1,117 @@
+[project]
+name = "gomodel-homeassistant"
+# Set from the release's tag in custom_components/gomodel/manifest.json when it is published
+# (.github/workflows/release.yml); the project itself is no package.
+version = "0.0.0"
+description = "Home Assistant integration for the GoModel AI gateway"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.14.2"
+# The project has no dependencies of its own; manifest.json names the integration's.
+dependencies = []
+
+[project.urls]
+"Source Code" = "https://github.com/tb1337/gomodel-homeassistant"
+"Bug Reports" = "https://github.com/tb1337/gomodel-homeassistant/issues"
+
+[dependency-groups]
+dev = [
+    "covdefaults>=2.3.0",
+    # The requirements of Home Assistant's conversation, which the integration depends on.
+    "gazetteer-matcher>=1.1.0",
+    "hassil>=3.12.1",
+    "home-assistant-intents>=2026.10.27",
+    "mypy>=2.4.1",
+    # The lower bound of manifest.json: the openai of the minimum Home Assistant.
+    "openai==3.26.0",
+    "prek>=0.5.9",
+    "pytest-cov>=7.1.0",
+    # Exactly the Home Assistant the tests run against, which the image of hassfest in ci.yml checks
+    # too; Renovate raises both together. The minimum lives in hacs.json.
+    "pytest-homeassistant==2026.12.0",
+    "ruff>=0.17.3",
+    "typos>=1.51.1",
+    "yamllint>=1.38.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "ANN401", # Any is sometimes the honest type of a value
+    "CPY001", # no copyright notice in every file
+    "D203",   # conflicts with D211
+    "D213",   # conflicts with D212
+    "D417",   # false positives
+    "PLR2004", # magic values in comparisons
+    "RUF012", # mutable class attributes without ClassVar
+    # Conflict with the Ruff formatter.
+    "COM812",
+    "ISC001",
+]
+
+[tool.ruff.lint.flake8-pytest-style]
+fixture-parentheses = false
+mark-parentheses = false
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 25
+
+[tool.mypy]
+strict = true
+files = ["custom_components", "tests"]
+# custom_components is a namespace package.
+explicit_package_bases = true
+# What Home Assistant checks its strictly typed integrations with beyond strict
+# (script/hassfest/mypy_config.py of its core), without its two plugins pydantic.mypy and
+# enum_identity_compare.
+local_partial_types = true
+strict_bytes = true
+warn_incomplete_stub = true
+warn_unreachable = true
+enable_error_code = [
+    "deprecated",
+    "explicit-override",
+    "ignore-without-code",
+    "redundant-self",
+    "truthy-iterable",
+]
+
+[[tool.mypy.overrides]]
+# pytest-homeassistant is typed but ships no py.typed marker.
+module = ["pytest_homeassistant.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Without respx's own plugin.
+addopts = "-p no:respx --cov --cov-report=term --cov-report=xml"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+
+[tool.coverage.run]
+plugins = ["covdefaults"]
+source = ["custom_components.gomodel"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.typos.default.extend-words]
+# Home Assistant's name for its instance.
+hass = "hass"
+
+[tool.typos.files]
+# The German translation is no English to check.
+extend-exclude = ["uv.lock", "custom_components/gomodel/translations/de.json"]

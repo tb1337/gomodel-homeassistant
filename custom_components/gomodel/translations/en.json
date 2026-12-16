@@ -1,0 +1,44 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This GoModel gateway is already set up.",
+      "reauth_successful": "The new API key works."
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to GoModel.",
+      "invalid_auth": "GoModel does not accept the API key.",
+      "unknown": "Unexpected error."
+    },
+    "step": {
+      "reauth_confirm": {
+        "data": {
+          "api_key": "API key"
+        },
+        "data_description": {
+          "api_key": "A new key of GoModel: its master key or a key made in its dashboard."
+        },
+        "description": "GoModel refuses the API key. Enter a new one.",
+        "title": "New API key for {name}"
+      },
+      "user": {
+        "data": {
+          "api_key": "API key",
+          "url": "URL"
+        },
+        "data_description": {
+          "api_key": "GoModel's master key or a key made in its dashboard.",
+          "url": "The address of GoModel, such as {example_url}. `/v1` is added when it is missing."
+        },
+        "description": "Connect Home Assistant to your GoModel gateway."
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Failed to connect to GoModel."
+    },
+    "invalid_auth": {
+      "message": "GoModel does not accept the API key."
+    }
+  }
+}
