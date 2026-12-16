@@ -3,7 +3,8 @@
 An AI task entity generates data with a chat model of GoModel: a text, or an answer in a
 structure you define, also from images and PDFs. Automations and scripts use it through
 **AI Task: Generate data** (`ai_task.generate_data`). An image generation entity generates
-images with an image model ([Generating images](#generating-images)).
+images with an image model ([Generating images](#generating-images)); an evaluation entity
+answers typed questions with a decision model ([Evaluating](#evaluating)).
 
 ## Adding it
 
@@ -75,3 +76,41 @@ response_variable: image
 ```
 
 Images from attachments, such as changing a photo, are not supported yet.
+
+## Evaluating
+
+An evaluation entity answers typed questions about a state and images with a decision model of
+GoModel, through **AI Task: Evaluate** (`ai_task.evaluate`): the probability of yes, a choice
+among named options, or a score on ordered levels, each with its probabilities. Add it with
+**Add evaluation** on the entry; its **Model** list shows every model GoModel lists, and you can
+type one that is missing. It is named after the model, such as
+`ai_task.example_provider_example_decision`.
+
+GoModel answers through `POST /v1/decisions` only with a provider of the type `openai`, `jev`,
+`openrouter` or `azure` configured, and only with a model one of them serves for decisions.
+Without one, a task fails with "GoModel answers no decisions with …".
+
+The state goes as text (JSON for anything else); images (PNG, JPEG, WebP, GIF) go with it.
+Which providers take images is up to GoModel: OpenRouter's decision models read text only.
+
+```yaml
+action: ai_task.evaluate
+data:
+  entity_id: ai_task.example_provider_example_decision
+  task_name: Living room
+  state: "{{ states.light | selectattr('state', 'eq', 'on') | map(attribute='name') | list }}"
+  questions:
+    occupied:
+      type: noul
+      instructions: Is someone in the living room?
+    mood:
+      type: choice
+      instructions: Which light scene fits?
+      criteria:
+        bright: For reading or working
+        dim: For watching a film
+response_variable: answers
+```
+
+An evaluation fails when GoModel refuses it, when the model refuses or leaves out a question, or
+when an answer does not fit its question.

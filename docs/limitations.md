@@ -2,6 +2,8 @@
 
 - An AI task with a structure asks for strict JSON; a model or provider without structured
   outputs refuses the task or answers without the structure.
+- Evaluation needs a provider of decisions in GoModel (`openai`, `jev`, `openrouter` or `azure`);
+  GoModel's metadata names no mode for them, so the list shows every model.
 - AI tasks take images and PDFs as attachments, nothing else; image generation takes none.
 - The conversation agent waits for the whole answer before Assist speaks it; it does not
   stream.

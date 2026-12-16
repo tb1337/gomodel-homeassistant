@@ -19,7 +19,8 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 - **Conversation agents** for Assist, with a chat model of GoModel, your instructions and AI
   tools to control Home Assistant
 - **AI tasks** that generate data with a chat model of GoModel, also in a structure and from
-  images and PDFs, and images with an image model
+  images and PDFs, images with an image model, and evaluations of typed questions with a
+  decision model
 - **Speech to text** for Assist, with a transcription model of GoModel and, if you like, a prompt
   and keywords
 - **Text to speech** with a speech model of GoModel, in one of the voices GoModel lists for it
@@ -54,7 +55,7 @@ Go to **Settings → Devices & services**, select **Add integration** and choose
 | **API key** | GoModel's master key or a key made in its dashboard |
 
 Then add the entities to the entry: **Add conversation agent** picks a model, the instructions and
-the AI tools; **Add AI task** a chat model; **Add image generation** an image model; **Add speech to text** a transcription model; **Add text to speech** a speech
+the AI tools; **Add AI task** a chat model; **Add image generation** an image model; **Add evaluation** a decision model; **Add speech to text** a transcription model; **Add text to speech** a speech
 model and its voice.
 
 ## Documentation
