@@ -37,6 +37,7 @@ from .const import (
     CONF_STT_PROMPT,
     CONF_VOICE,
     DOMAIN,
+    IMAGE_MODES,
     RECOMMENDED_CONVERSATION_OPTIONS,
     SPEECH_MODES,
     TRANSCRIPTION_MODES,
@@ -83,6 +84,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the flows of the subentries, one per kind of entity."""
         return {
             "ai_task_data": AITaskDataFlow,
+            "ai_task_image": AITaskImageFlow,
             "conversation": ConversationFlow,
             "stt": STTFlow,
             "tts": TTSFlow,
@@ -250,19 +252,17 @@ class ConversationFlow(GoModelSubentryFlow):
         )
 
 
-class AITaskDataFlow(GoModelSubentryFlow):
-    """Add or change an AI task entity that generates data: a chat model."""
-
-    modes = CHAT_MODES
+class ModelOnlyFlow(GoModelSubentryFlow):
+    """Add or change an entity that needs nothing but a model."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add an AI task entity."""
+        """Add the entity."""
         return await self.async_step_init(user_input)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Change an AI task entity."""
+        """Change the entity."""
         return await self.async_step_init(user_input)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
@@ -276,6 +276,18 @@ class AITaskDataFlow(GoModelSubentryFlow):
         return self.async_show_form(
             step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
         )
+
+
+class AITaskDataFlow(ModelOnlyFlow):
+    """Add or change an AI task entity that generates data: a chat model."""
+
+    modes = CHAT_MODES
+
+
+class AITaskImageFlow(ModelOnlyFlow):
+    """Add or change an AI task entity that generates images: an image model."""
+
+    modes = IMAGE_MODES
 
 
 class STTFlow(GoModelSubentryFlow):

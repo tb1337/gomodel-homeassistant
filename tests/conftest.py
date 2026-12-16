@@ -1,5 +1,6 @@
 """Fixtures of the integration's tests: a fake GoModel instead of a GoModel."""
 
+import base64
 import json
 from dataclasses import dataclass, field
 from email.parser import BytesParser
@@ -22,6 +23,7 @@ from .const import (
     CHAT_MODEL,
     ENTRY_DATA,
     HOST,
+    IMAGE_MODEL,
     MODELS,
     SPEECH_MODEL,
     TRANSCRIPTION_MODEL,
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
 
 
 SPEECH = b"ID3 example audio"
+IMAGE = b"\x89PNG\r\n\x1a\nexample"
+IMAGE_B64 = base64.b64encode(IMAGE).decode()
 
 
 def subentry_id(entry: MockConfigEntry, kind: str) -> str:
@@ -74,6 +78,14 @@ class FakeGoModel:
     failures: dict[str, int | None] = field(default_factory=dict)
     chat_replies: list[dict[str, Any]] = field(default_factory=list)
     transcript: str = "Turn on the light."
+    image_reply: dict[str, Any] = field(
+        default_factory=lambda: {
+            "created": 0,
+            "data": [{"b64_json": IMAGE_B64, "revised_prompt": "A red example cube."}],
+            "output_format": "png",
+            "size": "1024x768",
+        }
+    )
     # None stands for a model whose provider lists no voices.
     voices: list[dict[str, Any]] | None = field(default_factory=lambda: list(VOICES))
     requests: list[httpx2.Request] = field(default_factory=list)
@@ -95,6 +107,7 @@ class FakeGoModel:
             "/chat/completions": lambda: httpx2.Response(200, json=self.chat_replies.pop(0)),
             "/audio/transcriptions": lambda: httpx2.Response(200, json={"text": self.transcript}),
             "/audio/voices": self._voices,
+            "/images/generations": lambda: httpx2.Response(200, json=self.image_reply),
             "/audio/speech": lambda: httpx2.Response(
                 200, content=SPEECH, headers={"Content-Type": "audio/mpeg"}
             ),
@@ -223,6 +236,12 @@ def stt_entry(stt_data: dict[str, Any]) -> MockConfigEntry:
 def ai_task_entry() -> MockConfigEntry:
     """Return a config entry with one subentry of AI task data."""
     return entry_with("ai_task_data", {CONF_MODEL: CHAT_MODEL}, CHAT_MODEL)
+
+
+@pytest.fixture
+def image_entry() -> MockConfigEntry:
+    """Return a config entry with one subentry of image generation."""
+    return entry_with("ai_task_image", {CONF_MODEL: IMAGE_MODEL}, IMAGE_MODEL)
 
 
 @pytest.fixture

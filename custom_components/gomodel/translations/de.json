@@ -59,6 +59,31 @@
         }
       }
     },
+    "ai_task_image": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Die Bildgenerierung ist geändert."
+      },
+      "entry_type": "Bildgenerierung",
+      "initiate_flow": {
+        "reconfigure": "Bildgenerierung ändern",
+        "user": "Bildgenerierung hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Modell"
+          },
+          "data_description": {
+            "model": "Ein Bildmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus image_generation und die ohne Modus."
+          },
+          "description": "Das Modell wählen, das Bilder erzeugt."
+        }
+      }
+    },
     "conversation": {
       "abort": {
         "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
@@ -175,6 +200,9 @@
     },
     "no_answer": {
       "message": "GoModel hat keine Antwort geliefert."
+    },
+    "no_image": {
+      "message": "GoModel hat kein Bild geliefert."
     },
     "request_failed": {
       "message": "GoModel konnte nicht antworten: {error}"

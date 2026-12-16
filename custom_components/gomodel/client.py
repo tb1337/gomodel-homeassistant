@@ -13,6 +13,7 @@ from openai import AsyncOpenAI, AuthenticationError, OpenAIError, PermissionDeni
 from openai.resources.audio.speech import AsyncSpeech
 from openai.resources.audio.transcriptions import AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
+from openai.resources.images import AsyncImages
 from openai.resources.models import AsyncModels
 
 from .const import TIMEOUT
@@ -79,6 +80,11 @@ async def list_voices(client: AsyncOpenAI, model: str) -> list[GoModelVoice]:
             GoModelVoice(id=voice_id, name=name if isinstance(name, str) and name else voice_id)
         )
     return voices
+
+
+def images(client: AsyncOpenAI) -> AsyncImages:
+    """Return the images of ``client`` (``POST /v1/images/generations``)."""
+    return AsyncImages(client)
 
 
 def speech(client: AsyncOpenAI) -> AsyncSpeech:
