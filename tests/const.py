@@ -14,6 +14,7 @@ EMBEDDING_MODEL: Final = "example-provider/example-embedding"
 PLAIN_MODEL: Final = "example-local-model"
 TRANSCRIPTION_MODEL: Final = "example-provider/example-transcribe"
 SPEECH_MODEL: Final = "example-provider/example-speech"
+IMAGE_MODEL: Final = "example-provider/example-image"
 
 VOICES: Final = [{"id": "voice-a", "name": "Voice A"}, {"id": "voice-b"}]
 
@@ -23,6 +24,7 @@ MODELS: Final[list[dict[str, Any]]] = [
     {"id": EMBEDDING_MODEL, "metadata": {"modes": ["embedding"]}},
     {"id": TRANSCRIPTION_MODEL, "metadata": {"modes": ["audio_transcription"]}},
     {"id": SPEECH_MODEL, "metadata": {"modes": ["audio_speech"]}},
+    {"id": IMAGE_MODEL, "metadata": {"modes": ["image_generation"]}},
     {"id": PLAIN_MODEL},
 ]
 

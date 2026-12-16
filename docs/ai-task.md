@@ -2,7 +2,8 @@
 
 An AI task entity generates data with a chat model of GoModel: a text, or an answer in a
 structure you define, also from images and PDFs. Automations and scripts use it through
-**AI Task: Generate data** (`ai_task.generate_data`).
+**AI Task: Generate data** (`ai_task.generate_data`). An image generation entity generates
+images with an image model ([Generating images](#generating-images)).
 
 ## Adding it
 
@@ -50,4 +51,27 @@ base64. Other files are refused.
 
 A task fails when GoModel refuses it or does not answer (as for the
 [conversation agent](conversation.md#when-an-answer-fails)), when an attachment is no image or
-PDF, or when the answer to a structure is no JSON.
+PDF, when the answer to a structure is no JSON, or when GoModel returns no image.
+
+## Generating images
+
+An image generation entity generates images with an image model of GoModel, through **AI Task:
+Generate image** (`ai_task.generate_image`). Add it with **Add image generation** on the entry;
+its **Model** list shows the models whose metadata in GoModel names the mode
+`image_generation`, and the models without a mode. It is named after the model, such as
+`ai_task.example_provider_example_image`.
+
+The task's instructions go as the prompt to GoModel's `POST /v1/images/generations`, for one
+image. Home Assistant keeps the image in its media and returns where to find it, with the
+format, the size and the prompt the model used where GoModel names them.
+
+```yaml
+action: ai_task.generate_image
+data:
+  entity_id: ai_task.example_provider_example_image
+  task_name: Postcard
+  instructions: A watercolor of a lighthouse at dawn.
+response_variable: image
+```
+
+Images from attachments, such as changing a photo, are not supported yet.

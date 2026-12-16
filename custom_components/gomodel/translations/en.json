@@ -59,6 +59,31 @@
         }
       }
     },
+    "ai_task_image": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The image generation is changed."
+      },
+      "entry_type": "Image generation",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure image generation",
+        "user": "Add image generation"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Model"
+          },
+          "data_description": {
+            "model": "An image model of GoModel. The list shows the models with the mode image_generation, and those without a mode."
+          },
+          "description": "Pick the model that generates images."
+        }
+      }
+    },
     "conversation": {
       "abort": {
         "cannot_connect": "Failed to connect to GoModel.",
@@ -175,6 +200,9 @@
     },
     "no_answer": {
       "message": "GoModel returned no answer."
+    },
+    "no_image": {
+      "message": "GoModel returned no image."
     },
     "request_failed": {
       "message": "GoModel could not answer: {error}"

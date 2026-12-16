@@ -21,6 +21,7 @@ TIMEOUT: Final = 10.0
 CHAT_MODES: Final = frozenset({"chat", "responses"})
 TRANSCRIPTION_MODES: Final = frozenset({"audio_transcription"})
 SPEECH_MODES: Final = frozenset({"audio_speech"})
+IMAGE_MODES: Final = frozenset({"image_generation"})
 
 # How many rounds of tool calls one answer may take.
 MAX_TOOL_ITERATIONS: Final = 10

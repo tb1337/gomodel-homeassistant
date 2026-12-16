@@ -19,6 +19,7 @@ from .const import (
     CHAT_MODEL,
     ENTRY_DATA,
     HOST,
+    IMAGE_MODEL,
     NEW_API_KEY,
     PLAIN_MODEL,
     SPEECH_MODEL,
@@ -579,3 +580,28 @@ async def test_reconfigure_ai_task(
     assert result["reason"] == "reconfigure_successful"
     (subentry,) = ai_task_entry.get_subentries_of_type("ai_task_data")
     assert subentry.title == PLAIN_MODEL
+
+
+async def test_add_image(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """Image generation offers the image models and those without a mode."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "ai_task_image"), context={"source": SOURCE_USER}
+    )
+
+    assert result["data_schema"] is not None
+    assert [
+        option["value"] for option in result["data_schema"].schema[CONF_MODEL].config["options"]
+    ] == [IMAGE_MODEL, PLAIN_MODEL]
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: IMAGE_MODEL}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.states.get("ai_task.example_provider_example_image") is not None
