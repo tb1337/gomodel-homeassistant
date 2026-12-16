@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its running checks; every push to main is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Every job runs on every change. uv takes Python from .python-version.
+jobs:
+  # Ruff with annotations in the pull request, then prek's other hooks (yamllint, typos, the
+  # built-in checks, Renovate's configuration) and the tests of the workflow scripts.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+      # The other hooks; the jobs run Ruff, mypy and pytest themselves.
+      - run: uv run prek run --all-files --show-diff-on-failure
+        env:
+          SKIP: mypy,pytest,ruff-check,ruff-format,no-commit-to-branch
+      - run: python3 -m unittest discover -s .github/scripts
+
+  typing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: uv sync --locked
+      - run: uv run mypy
+
+  # With coverage; pytest fails below 95 % (pyproject.toml).
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  # The same tests against the oldest Home Assistant hacs.json allows, the one source of the minimum;
+  # the job above runs the release pyproject.toml pins and uv.lock holds, which Renovate raises
+  # together. --with overrides that pin; the first command fails when it did not install exactly
+  # the minimum.
+  tests-minimum:
+    name: tests (minimum Home Assistant)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Test with the minimum Home Assistant
+        run: |
+          minimum="$(jq -r .homeassistant hacs.json)"
+          uv run --locked --with "pytest-homeassistant==${minimum}" python -c \
+            'import sys; from homeassistant.const import __version__ as v; sys.exit(0 if v == sys.argv[1] else f"Home Assistant {v}, not {sys.argv[1]}")' "$minimum"
+          uv run --locked --with "pytest-homeassistant==${minimum}" pytest
+
+  # Home Assistant's own check of the integration (manifest, brand, translations, services), from
+  # its image of the release the tests run against, with tag and digest; Renovate raises both
+  # with the pin of pytest-homeassistant. tests/test_quality_scale.py holds the quality scale.
+  hassfest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # renovate: datasource=docker depName=ghcr.io/home-assistant/hassfest
+      HASSFEST_IMAGE: ghcr.io/home-assistant/hassfest:2026.12.0@sha256:fde7847abc1fcbd73ca89b69b11b2d0335111fd001d6e5c03770d4a098ebd761
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "${GITHUB_WORKSPACE}:/github/workspace" "$HASSFEST_IMAGE"
+
+  # The one check the ruleset of main requires.
+  passed:
+    name: CI passed
+    needs: [lint, typing, tests, tests-minimum, hassfest]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
