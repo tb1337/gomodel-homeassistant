@@ -10,6 +10,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_USER
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.gomodel.config_flow import GoModelConfigFlow
 from custom_components.gomodel.const import DOMAIN
 
 from . import setup_integration
@@ -152,9 +153,10 @@ def test_exceptions_have_their_texts(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_flows_have_their_texts(language: str) -> None:
-    """The steps, aborts and errors of the config flow have texts."""
-    strings = STRINGS[language]["config"]
+def test_flows_have_their_texts(config_entry: MockConfigEntry, language: str) -> None:
+    """The steps, aborts and errors of the config flow and of each subentry's flow have texts."""
+    config = STRINGS[language]["config"]
+    subentries = STRINGS[language]["config_subentries"]
     tree = ast.parse((INTEGRATION / "config_flow.py").read_text(encoding="utf-8"))
     raised = {
         value.value
@@ -166,10 +168,21 @@ def test_flows_have_their_texts(language: str) -> None:
         and isinstance(key, ast.Constant)
         and key.value == "base"
     } | _returned("connect_error")
+    steps = set(config["step"]).union(*(set(flow["step"]) for flow in subentries.values()))
+    subentry_aborts = (
+        _returned("_fetch_models") | _returned("connect_error") | {"reconfigure_successful"}
+    )
 
-    assert _keyword_constants("config_flow.py", "step_id") <= set(strings["step"])
-    assert _keyword_constants("config_flow.py", "reason") <= set(strings["abort"])
-    assert raised <= set(strings["error"])
+    assert _keyword_constants("config_flow.py", "step_id") <= steps
+    assert _keyword_constants("config_flow.py", "reason") <= set(config["abort"])
+    assert raised <= set(config["error"])
+    assert subentries.keys() == set(
+        GoModelConfigFlow.async_get_supported_subentry_types(config_entry)
+    )
+    for kind, flow in subentries.items():
+        assert {"entry_type", "initiate_flow", "step", "abort"} <= flow.keys(), kind
+        assert flow["initiate_flow"].keys() == {"user", "reconfigure"}, kind
+        assert subentry_aborts <= flow["abort"].keys(), kind
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -177,21 +190,35 @@ def test_flows_have_their_texts(language: str) -> None:
 async def test_forms_have_their_texts(
     hass: HomeAssistant, config_entry: MockConfigEntry, language: str
 ) -> None:
-    """Each field of a form has a label, and no text names a placeholder the form does not fill."""
+    """Each field of a form has a label and a description; no text names an unfilled placeholder."""
     assert await setup_integration(hass, config_entry)
-    results = [
-        await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER}),
-        await config_entry.start_reauth_flow(hass),
+    forms = [
+        (
+            "config",
+            await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER}),
+        ),
+        ("config", await config_entry.start_reauth_flow(hass)),
+        *[
+            (
+                kind,
+                await hass.config_entries.subentries.async_init(
+                    (config_entry.entry_id, kind), context={"source": SOURCE_USER}
+                ),
+            )
+            for kind in GoModelConfigFlow.async_get_supported_subentry_types(config_entry)
+        ],
     ]
-    strings = STRINGS[language]["config"]
+    strings = STRINGS[language]
 
-    for result in results:
-        assert result["type"] == "form"
-        step = strings["step"][result["step_id"]]
+    for kind, result in forms:
+        section = strings["config"] if kind == "config" else strings["config_subentries"][kind]
+        assert result["type"] == "form", kind
+        step = section["step"][result["step_id"]]
         filled = set(result["description_placeholders"] or {})
         assert result["data_schema"] is not None
         assert {str(key) for key in result["data_schema"].schema} <= step["data"].keys()
+        assert {str(key) for key in result["data_schema"].schema} <= step["data_description"].keys()
         for text in (value for path, value in _flat(step).items() if path[0] != "data"):
             assert _names(text) <= filled, result["step_id"]
-        for text in strings["error"].values():
+        for text in section.get("error", {}).values():
             assert _names(text) <= filled, result["step_id"]

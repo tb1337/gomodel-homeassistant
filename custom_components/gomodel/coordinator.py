@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, override
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from openai import AuthenticationError, OpenAIError, PermissionDeniedError
@@ -28,7 +29,7 @@ class GoModelCoordinator(DataUpdateCoordinator[None]):
     def __init__(
         self, hass: HomeAssistant, config_entry: GoModelConfigEntry, client: AsyncOpenAI
     ) -> None:
-        """Keep the client the platforms will use."""
+        """Keep the client the platforms use."""
         super().__init__(
             hass,
             _LOGGER,
@@ -52,3 +53,20 @@ class GoModelCoordinator(DataUpdateCoordinator[None]):
         except OpenAIError as err:
             raise UpdateFailed(translation_domain=DOMAIN, translation_key="cannot_connect") from err
         self.update_interval = UPDATE_INTERVAL_CONNECTED
+
+    @callback
+    @override
+    def async_set_updated_data(self, data: None) -> None:
+        """Mark GoModel as answering after a request of an entity, and ask hourly again."""
+        self.update_interval = UPDATE_INTERVAL_CONNECTED
+        super().async_set_updated_data(data)
+
+    @callback
+    def mark_connection_error(self) -> None:
+        """Mark GoModel as not answering after a request of an entity, and ask again soon."""
+        self.update_interval = UPDATE_INTERVAL_DISCONNECTED
+        if self.last_update_success:
+            self.last_update_success = False
+            self.async_update_listeners()
+            if self._listeners and not self.hass.is_stopping:
+                self._schedule_refresh()

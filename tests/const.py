@@ -1,6 +1,6 @@
 """Made-up values of the tests: a GoModel gateway, its key and its models."""
 
-from typing import Final
+from typing import Any, Final
 
 from homeassistant.const import CONF_API_KEY, CONF_URL
 
@@ -9,6 +9,15 @@ HOST: Final = "gomodel.example.com:8080"
 API_KEY: Final = "sk-example-key"
 NEW_API_KEY: Final = "sk-example-new-key"
 
-MODELS: Final = ("example-provider/example-chat", "example-provider/example-embedding")
+CHAT_MODEL: Final = "example-provider/example-chat"
+EMBEDDING_MODEL: Final = "example-provider/example-embedding"
+PLAIN_MODEL: Final = "example-local-model"
+
+# The models with GoModel's metadata; a model without metadata is offered to every subentry.
+MODELS: Final[list[dict[str, Any]]] = [
+    {"id": CHAT_MODEL, "metadata": {"display_name": "Example Chat", "modes": ["chat"]}},
+    {"id": EMBEDDING_MODEL, "metadata": {"modes": ["embedding"]}},
+    {"id": PLAIN_MODEL},
+]
 
 ENTRY_DATA: Final = {CONF_URL: URL, CONF_API_KEY: API_KEY}

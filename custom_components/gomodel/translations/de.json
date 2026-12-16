@@ -33,12 +33,52 @@
       }
     }
   },
+  "config_subentries": {
+    "conversation": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Der Gesprächsagent ist geändert."
+      },
+      "entry_type": "Gesprächsagent",
+      "initiate_flow": {
+        "reconfigure": "Gesprächsagent ändern",
+        "user": "Gesprächsagent hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "llm_hass_api": "KI-Werkzeuge",
+            "model": "Modell",
+            "prompt": "Anweisungen"
+          },
+          "data_description": {
+            "llm_hass_api": "Was der Agent in Home Assistant nutzen und steuern darf.",
+            "model": "Ein Chat-Modell von GoModel. Die Liste zeigt die Modelle mit dem Modus chat oder responses und die ohne Modus.",
+            "prompt": "Wie der Agent antwortet. Das kann ein Template sein."
+          },
+          "description": "Das Modell des Agenten wählen und was er darf."
+        }
+      }
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Verbindung zu GoModel fehlgeschlagen."
     },
     "invalid_auth": {
       "message": "GoModel akzeptiert den API-Schlüssel nicht."
+    },
+    "invalid_tool_arguments": {
+      "message": "Das Modell hat ein Werkzeug mit Argumenten aufgerufen, die kein JSON sind."
+    },
+    "no_answer": {
+      "message": "GoModel hat keine Antwort geliefert."
+    },
+    "request_failed": {
+      "message": "GoModel konnte nicht antworten: {error}"
     }
   }
 }

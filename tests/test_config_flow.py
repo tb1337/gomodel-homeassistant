@@ -1,21 +1,24 @@
 """The config flow: address and key, checked against GoModel; a new key when it refuses one."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_USER
-from homeassistant.const import CONF_API_KEY, CONF_URL
+from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
+from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CONF_PROMPT, CONF_URL
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import llm
 
 from custom_components.gomodel.const import DOMAIN
 
 from . import setup_integration
-from .const import API_KEY, ENTRY_DATA, HOST, NEW_API_KEY, URL
+from .conftest import subentry_id
+from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, NEW_API_KEY, PLAIN_MODEL, URL
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock
 
+    from homeassistant.config_entries import SubentryFlowContext, SubentryFlowResult
     from homeassistant.core import HomeAssistant
     from pytest_homeassistant.common import MockConfigEntry
 
@@ -158,3 +161,158 @@ async def test_flow_starts_no_setup_twice(hass: HomeAssistant, mock_setup_entry:
     await hass.async_block_till_done()
 
     assert len(mock_setup_entry.mock_calls) == 1
+
+
+async def _start_conversation(
+    hass: HomeAssistant, entry: MockConfigEntry, source: str = SOURCE_USER
+) -> SubentryFlowResult:
+    context: SubentryFlowContext = {"source": source}
+    if source == SOURCE_RECONFIGURE:
+        context["subentry_id"] = subentry_id(entry, "conversation")
+    return await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "conversation"), context=context
+    )
+
+
+def _suggested(result: SubentryFlowResult) -> dict[str, Any]:
+    assert result["data_schema"] is not None
+    return {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description and "suggested_value" in key.description
+    }
+
+
+async def test_add_conversation(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """A new agent offers the chat models and those without a mode, with recommended options."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+
+    result = await _start_conversation(hass, config_entry)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    assert result["data_schema"] is not None
+    selector = result["data_schema"].schema[CONF_MODEL]
+    assert selector.config["options"] == [
+        {"value": CHAT_MODEL, "label": f"Example Chat ({CHAT_MODEL})"},
+        {"value": PLAIN_MODEL, "label": PLAIN_MODEL},
+    ]
+    assert _suggested(result) == {
+        CONF_PROMPT: llm.DEFAULT_INSTRUCTIONS_PROMPT,
+        CONF_LLM_HASS_API: [llm.LLM_API_ASSIST],
+    }
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "Be brief.", CONF_LLM_HASS_API: []},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.title == CHAT_MODEL
+    assert subentry.data == {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "Be brief."}
+    assert hass.states.get("conversation.example_provider_example_chat") is not None
+
+
+async def test_reconfigure_conversation(
+    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+) -> None:
+    """A changed agent shows its options, and an API that is gone no longer comes picked."""
+    assert gomodel
+    conversation_entry.add_to_hass(hass)
+    subentry = conversation_entry.subentries[subentry_id(conversation_entry, "conversation")]
+    hass.config_entries.async_update_subentry(
+        conversation_entry,
+        subentry,
+        data={**subentry.data, CONF_LLM_HASS_API: [llm.LLM_API_ASSIST, "gone"]},
+    )
+    assert await setup_integration(hass, conversation_entry)
+
+    result = await _start_conversation(hass, conversation_entry, SOURCE_RECONFIGURE)
+
+    assert _suggested(result) == {
+        CONF_MODEL: CHAT_MODEL,
+        CONF_PROMPT: "You answer briefly.",
+        CONF_LLM_HASS_API: [llm.LLM_API_ASSIST],
+    }
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {CONF_MODEL: PLAIN_MODEL, CONF_LLM_HASS_API: [llm.LLM_API_ASSIST]},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    changed = conversation_entry.subentries[subentry.subentry_id]
+    assert changed.title == PLAIN_MODEL
+    assert changed.data == {CONF_MODEL: PLAIN_MODEL, CONF_LLM_HASS_API: [llm.LLM_API_ASSIST]}
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"), [(401, "invalid_auth"), (500, "cannot_connect"), (None, "cannot_connect")]
+)
+async def test_conversation_models_fail(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    config_entry: MockConfigEntry,
+    status: int | None,
+    reason: str,
+) -> None:
+    """Models GoModel does not list end the flow with the reason."""
+    assert await setup_integration(hass, config_entry)
+    gomodel.failures["/models"] = status
+
+    result = await _start_conversation(hass, config_entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == reason
+
+
+@pytest.mark.usefixtures("gomodel")
+async def test_conversation_models_unexpected_error(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """An error nobody expected while fetching the models ends the flow as unknown."""
+    assert await setup_integration(hass, config_entry)
+
+    with patch("custom_components.gomodel.config_flow.list_models", side_effect=ValueError):
+        result = await _start_conversation(hass, config_entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unknown"
+
+
+@pytest.mark.usefixtures("gomodel")
+async def test_conversation_entry_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """An entry that is not loaded takes no new agent."""
+    config_entry.add_to_hass(hass)
+
+    result = await _start_conversation(hass, config_entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "entry_not_loaded"
+
+
+async def test_reauth_same_key_reloads(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """The same key again reloads the entry, which no update listener does then."""
+    assert gomodel
+    assert await setup_integration(hass, config_entry)
+    result = await config_entry.start_reauth_flow(hass)
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_API_KEY: API_KEY}
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    reload.assert_called_once_with(config_entry.entry_id)

@@ -1,18 +1,21 @@
 """Fixtures of the integration's tests: a fake GoModel instead of a GoModel."""
 
+import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import httpx2
 import pytest
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.const import CONF_MODEL, CONF_PROMPT
 from homeassistant.setup import async_setup_component
 from openai import AsyncOpenAI
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gomodel.const import DOMAIN
 
-from .const import API_KEY, ENTRY_DATA, HOST, MODELS
+from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, MODELS
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -20,27 +23,73 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
+def subentry_id(entry: MockConfigEntry, kind: str) -> str:
+    """Return the id of the entry's only subentry of ``kind``."""
+    (subentry,) = entry.get_subentries_of_type(kind)
+    return subentry.subentry_id
+
+
+def chat_reply(content: str | None = None, **message: Any) -> dict[str, Any]:
+    """Return GoModel's answer of chat completions with one message."""
+    return {
+        "id": "chatcmpl-example",
+        "object": "chat.completion",
+        "created": 0,
+        "model": CHAT_MODEL,
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "tool_calls" if message.get("tool_calls") else "stop",
+                "message": {"role": "assistant", "content": content, **message},
+            }
+        ],
+    }
+
+
 @dataclass
 class FakeGoModel:
-    """Stand for GoModel: answer ``GET /v1/models`` and keep every request."""
+    """Stand for GoModel: answer its endpoints and keep every request.
 
-    # None stands for a GoModel that cannot be reached.
+    ``status`` answers every request; ``None`` stands for a GoModel that cannot be reached.
+    ``failures`` answers the requests of one path with a status, or ``None`` for no answer.
+    """
+
     status: int | None = 200
     key: str = API_KEY
+    failures: dict[str, int | None] = field(default_factory=dict)
+    chat_replies: list[dict[str, Any]] = field(default_factory=list)
     requests: list[httpx2.Request] = field(default_factory=list)
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         """Answer as GoModel would, or fail as an unreachable host does."""
         self.requests.append(request)
-        if self.status is None:
+        path = request.url.path.removeprefix("/v1")
+        status = self.failures.get(path, self.status)
+        if status is None:
             msg = "unreachable"
             raise httpx2.ConnectError(msg, request=request)
         if request.headers.get("Authorization") != f"Bearer {self.key}":
-            return httpx2.Response(401, json={"error": {"message": "invalid API key"}})
-        if self.status != 200:
-            return httpx2.Response(self.status, json={"error": {"message": "refused"}})
-        models = [{"id": m, "object": "model", "created": 0, "owned_by": "x"} for m in MODELS]
-        return httpx2.Response(200, json={"object": "list", "data": models})
+            return _error(401)
+        if status != 200:
+            return _error(status)
+        if path == "/models":
+            models = [{"object": "model", "created": 0, "owned_by": "x", **m} for m in MODELS]
+            return httpx2.Response(200, json={"object": "list", "data": models})
+        if path == "/chat/completions":
+            return httpx2.Response(200, json=self.chat_replies.pop(0))
+        return _error(404)
+
+    def bodies(self, path: str) -> list[dict[str, Any]]:
+        """Return the JSON bodies sent to ``path``."""
+        return [
+            json.loads(request.content)
+            for request in self.requests
+            if request.url.path.removeprefix("/v1") == path
+        ]
+
+
+def _error(status: int) -> httpx2.Response:
+    return httpx2.Response(status, json={"error": {"message": f"example error {status}"}})
 
 
 @pytest.fixture(autouse=True)
@@ -79,5 +128,29 @@ def mock_setup_entry() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def config_entry() -> MockConfigEntry:
-    """Return a config entry of the GoModel in the fixtures."""
+    """Return a config entry of the GoModel in the fixtures, without subentries."""
     return MockConfigEntry(domain=DOMAIN, title=HOST, data=ENTRY_DATA)
+
+
+@pytest.fixture
+def conversation_data() -> dict[str, Any]:
+    """Return the data of the conversation subentry: no AI tools."""
+    return {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "You answer briefly."}
+
+
+@pytest.fixture
+def conversation_entry(conversation_data: dict[str, Any]) -> MockConfigEntry:
+    """Return a config entry with one conversation subentry."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title=HOST,
+        data=ENTRY_DATA,
+        subentries_data=[
+            ConfigSubentryData(
+                data=conversation_data,
+                subentry_type="conversation",
+                title=CHAT_MODEL,
+                unique_id=None,
+            )
+        ],
+    )
