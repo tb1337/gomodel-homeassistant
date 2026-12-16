@@ -1,0 +1,111 @@
+rules:
+  action-setup:
+    status: exempt
+    comment: The integration provides no actions.
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency: done
+  docs-actions:
+    status: exempt
+    comment: The integration provides no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: The integration subscribes to no events.
+  entity-unique-id:
+    status: todo
+    comment: The integration has no entities yet.
+  has-entity-name:
+    status: todo
+    comment: The integration has no entities yet.
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+  action-exceptions:
+    status: exempt
+    comment: The integration provides no actions.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: todo
+    comment: The integration has no options yet.
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: todo
+    comment: The integration has no entities yet.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates:
+    status: todo
+    comment: The integration has no platforms yet.
+  reauthentication-flow: done
+  test-coverage: done
+  devices:
+    status: todo
+    comment: The integration has no entities yet.
+  diagnostics:
+    status: todo
+    comment: The diagnostics come with the features.
+  discovery:
+    status: exempt
+    comment: GoModel does not announce itself on the network (no mDNS, no SSDP).
+  discovery-update-info:
+    status: exempt
+    comment: GoModel does not announce itself on the network (no mDNS, no SSDP).
+  docs-data-update: done
+  docs-examples:
+    status: todo
+    comment: The integration has no features yet.
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: todo
+    comment: The integration has no features yet.
+  docs-supported-functions:
+    status: todo
+    comment: The integration has no features yet.
+  docs-troubleshooting: done
+  docs-use-cases:
+    status: todo
+    comment: The integration has no features yet.
+  dynamic-devices:
+    status: exempt
+    comment: An entry is one GoModel gateway.
+  entity-category:
+    status: todo
+    comment: The integration has no entities yet.
+  entity-device-class:
+    status: todo
+    comment: The integration has no entities yet.
+  entity-disabled-by-default:
+    status: todo
+    comment: The integration has no entities yet.
+  entity-translations:
+    status: todo
+    comment: The integration has no entities yet.
+  exception-translations: done
+  icon-translations:
+    status: todo
+    comment: The integration has no entities yet.
+  reconfiguration-flow:
+    status: todo
+    comment: The address cannot be changed yet; the entry has to be added again.
+  repair-issues:
+    status: todo
+    comment: The repairs come with the features.
+  stale-devices:
+    status: exempt
+    comment: An entry is one GoModel gateway.
+  async-dependency: done
+  inject-websession: done
+  strict-typing: done
