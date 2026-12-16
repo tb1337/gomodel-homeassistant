@@ -1,20 +1,41 @@
-"""The config flow of the GoModel integration."""
+"""The config flow of the GoModel integration, and the flows of its subentries."""
 
 import logging
 from typing import TYPE_CHECKING, Any, override
 from urllib.parse import urlsplit
 
 import probatio
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_API_KEY, CONF_URL
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+)
+from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CONF_PROMPT, CONF_URL
+from homeassistant.core import callback
+from homeassistant.helpers import llm
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TemplateSelector,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from openai import OpenAIError
 
 from .client import connect_error, create_client, list_models
-from .const import DOMAIN
+from .const import CHAT_MODES, DOMAIN, RECOMMENDED_CONVERSATION_OPTIONS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from .client import GoModelModel
+    from .coordinator import GoModelConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +60,15 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up one GoModel gateway with an API key."""
 
     VERSION = 1
+
+    @classmethod
+    @callback
+    @override
+    def async_get_supported_subentry_types(
+        cls, config_entry: GoModelConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return the flows of the subentries, one per kind of entity."""
+        return {"conversation": ConversationFlow}
 
     @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -68,9 +98,15 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_API_KEY] = user_input[CONF_API_KEY].strip()
-            if not (errors := await self._check({**entry.data, **user_input})):
-                return self.async_update_reload_and_abort(entry, data_updates=user_input)
+            key = user_input[CONF_API_KEY].strip()
+            if not (errors := await self._check({**entry.data, CONF_API_KEY: key})):
+                # The update listener reloads a loaded entry whose key changes; any other is
+                # reloaded here.
+                reload = entry.data[CONF_API_KEY] == key or not entry.update_listeners
+                result = self.async_update_and_abort(entry, data_updates={CONF_API_KEY: key})
+                if reload:
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return result
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=KEY_SCHEMA,
@@ -88,6 +124,112 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.exception("Unexpected error while connecting")
             return {"base": "unknown"}
         return {}
+
+
+class GoModelSubentryFlow(ConfigSubentryFlow):
+    """Add or change a subentry: one entity with a model GoModel offers."""
+
+    # The modes of the models the subentry offers.
+    modes: frozenset[str]
+
+    def __init__(self) -> None:
+        """Start without the models, which the form fetches."""
+        self.models: list[GoModelModel] = []
+
+    @property
+    def _is_new(self) -> bool:
+        return self.source == SOURCE_USER
+
+    async def _fetch_models(self) -> str | None:
+        """Fetch the models of the subentry's modes; return why it failed, if it did."""
+        entry: GoModelConfigEntry = self._get_entry()
+        if entry.state is not ConfigEntryState.LOADED:
+            return "entry_not_loaded"
+        try:
+            models = await list_models(entry.runtime_data.client)
+        except OpenAIError as err:
+            return connect_error(err)
+        except Exception:
+            _LOGGER.exception("Unexpected error while fetching the models")
+            return "unknown"
+        self.models = [model for model in models if not model.modes or model.modes & self.modes]
+        return None
+
+    def _model_selector(self, *, custom_value: bool = False) -> SelectSelector:
+        """Offer the fetched models by name, sorted."""
+        return SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(
+                        value=model.id,
+                        label=model.id if model.name == model.id else f"{model.name} ({model.id})",
+                    )
+                    for model in self.models
+                ],
+                custom_value=custom_value,
+                mode=SelectSelectorMode.DROPDOWN,
+                sort=True,
+            )
+        )
+
+    def _save(self, data: dict[str, Any]) -> SubentryFlowResult:
+        """Create the subentry, or change it, titled by its model."""
+        if self._is_new:
+            return self.async_create_entry(title=data[CONF_MODEL], data=data)
+        return self.async_update_and_abort(
+            self._get_entry(), self._get_reconfigure_subentry(), title=data[CONF_MODEL], data=data
+        )
+
+
+class ConversationFlow(GoModelSubentryFlow):
+    """Add or change a conversation agent: a chat model, its prompt and its AI tools."""
+
+    modes = CHAT_MODES
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a conversation agent, with the recommended prompt and tools."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a conversation agent."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model, the prompt and the AI tools."""
+        if user_input is not None:
+            if not user_input.get(CONF_LLM_HASS_API):
+                user_input.pop(CONF_LLM_HASS_API, None)
+            return self._save(user_input)
+        if reason := await self._fetch_models():
+            return self.async_abort(reason=reason)
+        options = (
+            dict(RECOMMENDED_CONVERSATION_OPTIONS)
+            if self._is_new
+            else dict(self._get_reconfigure_subentry().data)
+        )
+        apis = [
+            SelectOptionDict(value=api.id, label=api.name) for api in llm.async_get_apis(self.hass)
+        ]
+        # An API that is gone no longer comes picked.
+        known = {api["value"] for api in apis}
+        picked = [api for api in options.get(CONF_LLM_HASS_API, []) if api in known]
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_MODEL): self._model_selector(),
+                probatio.Optional(CONF_PROMPT): TemplateSelector(),
+                probatio.Optional(CONF_LLM_HASS_API): SelectSelector(
+                    SelectSelectorConfig(options=apis, multiple=True, mode=SelectSelectorMode.LIST)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {**options, CONF_LLM_HASS_API: picked}
+            ),
+        )
 
 
 def _host(url: str) -> str:

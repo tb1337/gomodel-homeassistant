@@ -1,12 +1,16 @@
-"""GoModel's OpenAI-compatible API, spoken through the openai client."""
+"""GoModel's OpenAI-compatible API, spoken through the openai client.
 
+The resources come straight from their modules: the client would import them lazily, inside the
+event loop.
+"""
+
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import CONF_API_KEY, CONF_URL
 from homeassistant.helpers.httpx_client import get_async_client
 from openai import AsyncOpenAI, AuthenticationError, OpenAIError, PermissionDeniedError
-
-# The resource straight from its module: the client would import it lazily, inside the event loop.
+from openai.resources.chat.completions import AsyncCompletions
 from openai.resources.models import AsyncModels
 
 from .const import TIMEOUT
@@ -15,6 +19,16 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from homeassistant.core import HomeAssistant
+    from openai.types import Model
+
+
+@dataclass(frozen=True)
+class GoModelModel:
+    """A model GoModel offers: its id, the name to show and its modes (``chat``, …)."""
+
+    id: str
+    name: str
+    modes: frozenset[str]
 
 
 def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
@@ -24,9 +38,14 @@ def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
     )
 
 
-async def list_models(client: AsyncOpenAI) -> list[str]:
-    """Return the ids of the models GoModel offers the key (``GET /v1/models``)."""
-    return [model.id async for model in AsyncModels(client).list(timeout=TIMEOUT)]
+async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:
+    """Return the models GoModel offers the key (``GET /v1/models``)."""
+    return [_model(model) async for model in AsyncModels(client).list(timeout=TIMEOUT)]
+
+
+def chat_completions(client: AsyncOpenAI) -> AsyncCompletions:
+    """Return the chat completions of ``client`` (``POST /v1/chat/completions``)."""
+    return AsyncCompletions(client)
 
 
 def connect_error(err: OpenAIError) -> str:
@@ -34,3 +53,19 @@ def connect_error(err: OpenAIError) -> str:
     if isinstance(err, AuthenticationError | PermissionDeniedError):
         return "invalid_auth"
     return "cannot_connect"
+
+
+def _model(model: Model) -> GoModelModel:
+    """Read a model of the list with the metadata GoModel adds to OpenAI's fields."""
+    metadata = (model.model_extra or {}).get("metadata")
+    if not isinstance(metadata, dict):
+        metadata = {}
+    name = metadata.get("display_name")
+    modes = metadata.get("modes")
+    return GoModelModel(
+        id=model.id,
+        name=name if isinstance(name, str) and name else model.id,
+        modes=frozenset(mode for mode in modes if isinstance(mode, str))
+        if isinstance(modes, list)
+        else frozenset(),
+    )

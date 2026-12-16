@@ -11,8 +11,13 @@ offers the models of many providers behind one OpenAI-compatible API. The integr
 GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 
 > [!NOTE]
-> The integration is at its start: it sets up the connection to GoModel and checks it. The
-> features that use GoModel's models in Home Assistant come next.
+> The integration is at its start. More features that use GoModel's models in Home Assistant
+> come next.
+
+## Features
+
+- **Conversation agents** for Assist, with a chat model of GoModel, your instructions and AI
+  tools to control Home Assistant
 
 ## Requirements
 
@@ -43,10 +48,14 @@ Go to **Settings → Devices & services**, select **Add integration** and choose
 | **URL** | The address of GoModel, such as `http://gomodel.example.com:8080`; `/v1` is added when it is missing |
 | **API key** | GoModel's master key or a key made in its dashboard |
 
+Then add the entities to the entry: **Add conversation agent** picks a model, the instructions and
+the AI tools.
+
 ## Documentation
 
 The full documentation is in [`docs/`](docs/README.md): [installation](docs/installation.md),
-[setup](docs/setup.md), [limitations](docs/limitations.md),
+[setup](docs/setup.md), [conversation agent](docs/conversation.md),
+[limitations](docs/limitations.md),
 [troubleshooting](docs/troubleshooting.md), [removal](docs/removal.md).
 
 ## Development

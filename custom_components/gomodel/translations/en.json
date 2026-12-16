@@ -33,12 +33,52 @@
       }
     }
   },
+  "config_subentries": {
+    "conversation": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The conversation agent is changed."
+      },
+      "entry_type": "Conversation agent",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure conversation agent",
+        "user": "Add conversation agent"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "llm_hass_api": "AI tools",
+            "model": "Model",
+            "prompt": "Instructions"
+          },
+          "data_description": {
+            "llm_hass_api": "What the agent may use and control in Home Assistant.",
+            "model": "A chat model of GoModel. The list shows the models with the mode chat or responses, and those without a mode.",
+            "prompt": "How the agent answers. This can be a template."
+          },
+          "description": "Pick the model of the agent and what it may do."
+        }
+      }
+    }
+  },
   "exceptions": {
     "cannot_connect": {
       "message": "Failed to connect to GoModel."
     },
     "invalid_auth": {
       "message": "GoModel does not accept the API key."
+    },
+    "invalid_tool_arguments": {
+      "message": "The model called a tool with arguments that are no JSON."
+    },
+    "no_answer": {
+      "message": "GoModel returned no answer."
+    },
+    "request_failed": {
+      "message": "GoModel could not answer: {error}"
     }
   }
 }
