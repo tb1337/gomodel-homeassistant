@@ -32,7 +32,7 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 
 | Path | Content |
 | --- | --- |
-| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication, and the flows of the subentries), `entity.py` (the base entity of a subentry, and the chat over chat completions with tool calls), `conversation.py` (the conversation agents), `stt.py` (speech to text), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule), `brand/` (the icon) |
+| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication, and the flows of the subentries), `entity.py` (the base entity of a subentry, and the chat over chat completions with tool calls), `conversation.py` (the conversation agents), `stt.py` (speech to text), `tts.py` (text to speech, with the voices GoModel lists), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule), `brand/` (the icon) |
 | `docs/` | The user documentation, after the `docs-*` rules of the quality scale |
 | `hacs.json` | What the Marketplace reads: name, Home Assistant from 2026.11.0, a release as `gomodel.zip` |
 | `tests/` | pytest with the fixtures of `pytest-homeassistant` (`hass`, `MockConfigEntry`, …); `FakeGoModel` in `tests/conftest.py` answers the client's requests; `setup_integration` in `tests/__init__.py` sets an entry up; `tests/ruff.toml` adjusts the rules for tests |
@@ -58,7 +58,7 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
   the lock cannot raise Home Assistant alone; Renovate raises pin, lock and image together, to
   the newest release without the days it waits for other updates. The integration depends on
   Home Assistant's `conversation`, whose requirements the dev group adds (`hassil`, …): Home
-  Assistant brings them only with its core.
+  Assistant brings them only with its core; for `tts` also `mutagen` and `ha-ffmpeg`.
 - The minimum Home Assistant is raised by hand only; `hacs.json` is its one source. A test ties
   the README, the pages of `docs/`, `.github/release-drafter.yml`, `CLAUDE.md` and this file to
   it and keeps the pin in `pyproject.toml` from falling below it. CI tests twice: against
