@@ -17,12 +17,25 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.gomodel.const import DOMAIN
 
-from .const import API_KEY, CHAT_MODEL, ENTRY_DATA, HOST, MODELS, TRANSCRIPTION_MODEL
+from .const import (
+    API_KEY,
+    CHAT_MODEL,
+    ENTRY_DATA,
+    HOST,
+    MODELS,
+    SPEECH_MODEL,
+    TRANSCRIPTION_MODEL,
+    VOICES,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from homeassistant.core import HomeAssistant
+
+
+SPEECH = b"ID3 example audio"
 
 
 def subentry_id(entry: MockConfigEntry, kind: str) -> str:
@@ -61,6 +74,8 @@ class FakeGoModel:
     failures: dict[str, int | None] = field(default_factory=dict)
     chat_replies: list[dict[str, Any]] = field(default_factory=list)
     transcript: str = "Turn on the light."
+    # None stands for a model whose provider lists no voices.
+    voices: list[dict[str, Any]] | None = field(default_factory=lambda: list(VOICES))
     requests: list[httpx2.Request] = field(default_factory=list)
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -75,14 +90,26 @@ class FakeGoModel:
             return _error(401)
         if status != 200:
             return _error(status)
-        if path == "/models":
-            models = [{"object": "model", "created": 0, "owned_by": "x", **m} for m in MODELS]
-            return httpx2.Response(200, json={"object": "list", "data": models})
-        if path == "/chat/completions":
-            return httpx2.Response(200, json=self.chat_replies.pop(0))
-        if path == "/audio/transcriptions":
-            return httpx2.Response(200, json={"text": self.transcript})
-        return _error(404)
+        routes: dict[str, Callable[[], httpx2.Response]] = {
+            "/models": self._models,
+            "/chat/completions": lambda: httpx2.Response(200, json=self.chat_replies.pop(0)),
+            "/audio/transcriptions": lambda: httpx2.Response(200, json={"text": self.transcript}),
+            "/audio/voices": self._voices,
+            "/audio/speech": lambda: httpx2.Response(
+                200, content=SPEECH, headers={"Content-Type": "audio/mpeg"}
+            ),
+        }
+        answer = routes.get(path)
+        return answer() if answer else _error(404)
+
+    def _models(self) -> httpx2.Response:
+        models = [{"object": "model", "created": 0, "owned_by": "x", **m} for m in MODELS]
+        return httpx2.Response(200, json={"object": "list", "data": models})
+
+    def _voices(self) -> httpx2.Response:
+        if self.voices is None:
+            return _error(400)
+        return httpx2.Response(200, json={"voices": self.voices})
 
     def bodies(self, path: str) -> list[dict[str, Any]]:
         """Return the JSON bodies sent to ``path``."""
@@ -124,6 +151,13 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 async def setup_homeassistant(hass: HomeAssistant) -> None:
     """Set up what the integration's dependency conversation needs: Home Assistant's core."""
     assert await async_setup_component(hass, "homeassistant", {})
+
+
+@pytest.fixture(autouse=True)
+def tts_cache(tmp_path: Path) -> Iterator[None]:
+    """Keep the cache of text to speech in the test's own directory."""
+    with patch("homeassistant.components.tts._init_tts_cache_dir", return_value=str(tmp_path)):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -183,6 +217,18 @@ def stt_data() -> dict[str, Any]:
 def stt_entry(stt_data: dict[str, Any]) -> MockConfigEntry:
     """Return a config entry with one speech-to-text subentry."""
     return entry_with("stt", stt_data, TRANSCRIPTION_MODEL)
+
+
+@pytest.fixture
+def tts_data() -> dict[str, Any]:
+    """Return the data of the text-to-speech subentry."""
+    return {CONF_MODEL: SPEECH_MODEL, "voice": "voice-a"}
+
+
+@pytest.fixture
+def tts_entry(tts_data: dict[str, Any]) -> MockConfigEntry:
+    """Return a config entry with one text-to-speech subentry."""
+    return entry_with("tts", tts_data, SPEECH_MODEL)
 
 
 @pytest.fixture

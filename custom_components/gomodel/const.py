@@ -20,6 +20,7 @@ TIMEOUT: Final = 10.0
 # every subentry.
 CHAT_MODES: Final = frozenset({"chat", "responses"})
 TRANSCRIPTION_MODES: Final = frozenset({"audio_transcription"})
+SPEECH_MODES: Final = frozenset({"audio_speech"})
 
 # How many rounds of tool calls one answer may take.
 MAX_TOOL_ITERATIONS: Final = 10
@@ -28,6 +29,9 @@ MAX_TOOL_ITERATIONS: Final = 10
 CONF_CUSTOM_PROMPT_KEYWORDS: Final = "custom_prompt_keywords"
 CONF_STT_PROMPT: Final = "prompt"
 CONF_STT_KEYWORDS: Final = "keywords"
+
+# The voice of a text-to-speech subentry.
+CONF_VOICE: Final = "voice"
 
 # The languages of OpenAI's speech models; GoModel names no languages of a model.
 SPEECH_LANGUAGES: Final = [

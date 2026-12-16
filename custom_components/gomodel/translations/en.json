@@ -93,6 +93,40 @@
           "description": "Pick the model that turns speech into text."
         }
       }
+    },
+    "tts": {
+      "abort": {
+        "cannot_connect": "Failed to connect to GoModel.",
+        "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
+        "invalid_auth": "GoModel does not accept the API key.",
+        "unknown": "Unexpected error.",
+        "reconfigure_successful": "The text-to-speech entity is changed."
+      },
+      "entry_type": "Text to speech",
+      "initiate_flow": {
+        "reconfigure": "Reconfigure text to speech",
+        "user": "Add text to speech"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Model"
+          },
+          "data_description": {
+            "model": "A speech model of GoModel. The list shows the models with the mode audio_speech, and those without a mode."
+          },
+          "description": "Pick the model that speaks the text."
+        },
+        "voice": {
+          "data": {
+            "voice": "Voice"
+          },
+          "data_description": {
+            "voice": "The voice Assist speaks with unless it picks another. Pick one of the list or type the id of a voice."
+          },
+          "description": "Pick a voice of {model}. Where GoModel lists none, type the id of a voice the provider knows."
+        }
+      }
     }
   },
   "exceptions": {

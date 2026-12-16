@@ -13,12 +13,16 @@ CHAT_MODEL: Final = "example-provider/example-chat"
 EMBEDDING_MODEL: Final = "example-provider/example-embedding"
 PLAIN_MODEL: Final = "example-local-model"
 TRANSCRIPTION_MODEL: Final = "example-provider/example-transcribe"
+SPEECH_MODEL: Final = "example-provider/example-speech"
+
+VOICES: Final = [{"id": "voice-a", "name": "Voice A"}, {"id": "voice-b"}]
 
 # The models with GoModel's metadata; a model without metadata is offered to every subentry.
 MODELS: Final[list[dict[str, Any]]] = [
     {"id": CHAT_MODEL, "metadata": {"display_name": "Example Chat", "modes": ["chat"]}},
     {"id": EMBEDDING_MODEL, "metadata": {"modes": ["embedding"]}},
     {"id": TRANSCRIPTION_MODEL, "metadata": {"modes": ["audio_transcription"]}},
+    {"id": SPEECH_MODEL, "metadata": {"modes": ["audio_speech"]}},
     {"id": PLAIN_MODEL},
 ]
 

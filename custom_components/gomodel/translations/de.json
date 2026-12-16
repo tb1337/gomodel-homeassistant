@@ -93,6 +93,40 @@
           "description": "Das Modell wählen, das Sprache in Text umwandelt."
         }
       }
+    },
+    "tts": {
+      "abort": {
+        "cannot_connect": "Verbindung zu GoModel fehlgeschlagen.",
+        "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
+        "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
+        "unknown": "Unerwarteter Fehler.",
+        "reconfigure_successful": "Die Text-zu-Sprache-Entität ist geändert."
+      },
+      "entry_type": "Text zu Sprache",
+      "initiate_flow": {
+        "reconfigure": "Text zu Sprache ändern",
+        "user": "Text zu Sprache hinzufügen"
+      },
+      "step": {
+        "init": {
+          "data": {
+            "model": "Modell"
+          },
+          "data_description": {
+            "model": "Ein Sprachmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus audio_speech und die ohne Modus."
+          },
+          "description": "Das Modell wählen, das den Text spricht."
+        },
+        "voice": {
+          "data": {
+            "voice": "Stimme"
+          },
+          "data_description": {
+            "voice": "Die Stimme, mit der Assist spricht, wenn er keine andere wählt. Eine aus der Liste wählen oder die ID einer Stimme eintragen."
+          },
+          "description": "Eine Stimme von {model} wählen. Wo GoModel keine auflistet, die ID einer Stimme eintragen, die der Provider kennt."
+        }
+      }
     }
   },
   "exceptions": {

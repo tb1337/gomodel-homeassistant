@@ -8,6 +8,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CONF_PROMPT, CONF_URL
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import llm
+from homeassistant.helpers.selector import TextSelector
 
 from custom_components.gomodel.const import DOMAIN
 
@@ -20,6 +21,7 @@ from .const import (
     HOST,
     NEW_API_KEY,
     PLAIN_MODEL,
+    SPEECH_MODEL,
     TRANSCRIPTION_MODEL,
     URL,
 )
@@ -397,3 +399,127 @@ async def test_reconfigure_stt(
     (subentry,) = stt_entry.get_subentries_of_type("stt")
     # Home Assistant drops the fields the toggle hides.
     assert subentry.data == {CONF_MODEL: PLAIN_MODEL, "custom_prompt_keywords": False}
+
+
+async def _start_tts(
+    hass: HomeAssistant, entry: MockConfigEntry, source: str = SOURCE_USER
+) -> SubentryFlowResult:
+    context: SubentryFlowContext = {"source": source}
+    if source == SOURCE_RECONFIGURE:
+        context["subentry_id"] = subentry_id(entry, "tts")
+    return await hass.config_entries.subentries.async_init((entry.entry_id, "tts"), context=context)
+
+
+async def test_add_tts(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """Text to speech asks for a speech model, then for one of its voices."""
+    assert await setup_integration(hass, config_entry)
+
+    result = await _start_tts(hass, config_entry)
+
+    assert result["step_id"] == "init"
+    assert result["data_schema"] is not None
+    assert [
+        option["value"] for option in result["data_schema"].schema[CONF_MODEL].config["options"]
+    ] == [
+        SPEECH_MODEL,
+        PLAIN_MODEL,
+    ]
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: SPEECH_MODEL}
+    )
+
+    assert result["step_id"] == "voice"
+    assert result["description_placeholders"] == {"model": SPEECH_MODEL}
+    assert result["data_schema"] is not None
+    config = result["data_schema"].schema["voice"].config
+    assert config["options"] == [
+        {"value": "voice-a", "label": "Voice A (voice-a)"},
+        {"value": "voice-b", "label": "voice-b"},
+    ]
+    assert config["custom_value"]
+    assert gomodel.requests[-1].url.params["model"] == SPEECH_MODEL
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": " voice-b "}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = config_entry.get_subentries_of_type("tts")
+    assert subentry.title == SPEECH_MODEL
+    assert subentry.data == {CONF_MODEL: SPEECH_MODEL, "voice": "voice-b"}
+    assert hass.states.get("tts.example_provider_example_speech") is not None
+
+
+async def test_tts_voice_typed(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """A model whose provider lists no voices takes a typed voice."""
+    assert await setup_integration(hass, config_entry)
+    gomodel.voices = None
+    result = await _start_tts(hass, config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: PLAIN_MODEL}
+    )
+
+    assert result["step_id"] == "voice"
+    assert result["data_schema"] is not None
+    assert isinstance(result["data_schema"].schema["voice"], TextSelector)
+
+
+@pytest.mark.parametrize(("status", "reason"), [(401, "invalid_auth"), (None, "cannot_connect")])
+async def test_tts_voices_fail(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    config_entry: MockConfigEntry,
+    status: int | None,
+    reason: str,
+) -> None:
+    """Voices GoModel does not list for another reason end the flow."""
+    assert await setup_integration(hass, config_entry)
+    result = await _start_tts(hass, config_entry)
+    gomodel.failures["/audio/voices"] = status
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: SPEECH_MODEL}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == reason
+
+
+@pytest.mark.parametrize(
+    ("model", "voice"), [(SPEECH_MODEL, {"voice": "voice-a"}), (PLAIN_MODEL, {})]
+)
+async def test_reconfigure_tts(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    tts_entry: MockConfigEntry,
+    model: str,
+    voice: dict[str, str],
+) -> None:
+    """A changed entity suggests its voice while the model stays."""
+    assert gomodel
+    assert await setup_integration(hass, tts_entry)
+    result = await _start_tts(hass, tts_entry, SOURCE_RECONFIGURE)
+
+    assert _suggested(result) == {CONF_MODEL: SPEECH_MODEL}
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: model}
+    )
+
+    assert _suggested(result) == voice
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": "voice-b"}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    (subentry,) = tts_entry.get_subentries_of_type("tts")
+    assert subentry.data == {CONF_MODEL: model, "voice": "voice-b"}

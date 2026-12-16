@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import CONF_API_KEY, CONF_URL
 from homeassistant.helpers.httpx_client import get_async_client
 from openai import AsyncOpenAI, AuthenticationError, OpenAIError, PermissionDeniedError
+from openai.resources.audio.speech import AsyncSpeech
 from openai.resources.audio.transcriptions import AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
 from openai.resources.models import AsyncModels
@@ -32,6 +33,14 @@ class GoModelModel:
     modes: frozenset[str]
 
 
+@dataclass(frozen=True)
+class GoModelVoice:
+    """A voice of a text-to-speech model: its id and the name to show."""
+
+    id: str
+    name: str
+
+
 def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
     """Return a client of the GoModel in ``data`` on Home Assistant's shared httpx client."""
     return AsyncOpenAI(
@@ -47,6 +56,34 @@ async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:
 def chat_completions(client: AsyncOpenAI) -> AsyncCompletions:
     """Return the chat completions of ``client`` (``POST /v1/chat/completions``)."""
     return AsyncCompletions(client)
+
+
+async def list_voices(client: AsyncOpenAI, model: str) -> list[GoModelVoice]:
+    """Return the voices of a text-to-speech model (``GET /v1/audio/voices?model=``).
+
+    GoModel answers 400 for a model whose provider lists no voices.
+    """
+    answer = await client.get(
+        "/audio/voices",
+        cast_to=dict[str, Any],
+        options={"params": {"model": model}, "timeout": TIMEOUT},
+    )
+    listed = answer.get("voices")
+    voices: list[GoModelVoice] = []
+    for voice in listed if isinstance(listed, list) else []:
+        voice_id = voice.get("id") if isinstance(voice, dict) else None
+        if not isinstance(voice_id, str) or not voice_id:
+            continue
+        name = voice.get("name")
+        voices.append(
+            GoModelVoice(id=voice_id, name=name if isinstance(name, str) and name else voice_id)
+        )
+    return voices
+
+
+def speech(client: AsyncOpenAI) -> AsyncSpeech:
+    """Return the speech of ``client`` (``POST /v1/audio/speech``)."""
+    return AsyncSpeech(client)
 
 
 def transcriptions(client: AsyncOpenAI) -> AsyncTranscriptions:
