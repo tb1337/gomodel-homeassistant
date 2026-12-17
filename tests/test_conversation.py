@@ -20,7 +20,7 @@ from custom_components.gomodel.const import (
 )
 
 from . import setup_integration
-from .conftest import chat_reply, subentry_id
+from .conftest import LOST, chat_reply, subentry_id
 from .const import CHAT_MODEL
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ class EchoTool(llm.Tool):
     async def async_call(
         self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
     ) -> llm.ToolResult:
-        return llm.ToolResult(data={"echo": tool_input.tool_args["text"]})
+        return llm.ToolResult(data={"echo": tool_input.tool_args.get("text", "")})
 
 
 class EchoAPI(llm.API):
@@ -284,3 +284,96 @@ async def test_refused_key(
         flow["context"]["source"] == "reauth"
         for flow in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     )
+
+
+def _chunk(delta: dict[str, Any] | None = None, finish_reason: str | None = None) -> dict[str, Any]:
+    choices = (
+        [] if delta is None else [{"index": 0, "delta": delta, "finish_reason": finish_reason}]
+    )
+    return {
+        "id": "chatcmpl-example",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": CHAT_MODEL,
+        "choices": choices,
+    }
+
+
+async def test_streamed(
+    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+) -> None:
+    """The answer is asked for as a stream and put together from its pieces; usage is skipped."""
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.chat_replies.append(
+        [
+            _chunk({"role": "assistant", "content": "Hi "}),
+            _chunk({"content": "there."}),
+            _chunk({}, "stop"),
+            _chunk(),
+        ]
+    )
+
+    result = await _converse(hass)
+
+    assert result.response.speech["plain"]["speech"] == "Hi there."
+    assert gomodel.bodies("/chat/completions")[0]["stream"] is True
+
+
+@pytest.mark.usefixtures("with_tools")
+async def test_tool_calls_without_finish(
+    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+) -> None:
+    """Tool calls of a stream that ends without a reason still run, in their order."""
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.chat_replies.extend(
+        [
+            [
+                _chunk(
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {"index": 1, "id": "call-2", "function": {"name": "echo"}},
+                            {"index": 0, "id": "call-1", "function": {"name": "echo"}},
+                        ],
+                    }
+                ),
+                _chunk({"tool_calls": [{"index": 0, "function": {"arguments": '{"text": "a"}'}}]}),
+            ],
+            chat_reply("Done."),
+        ]
+    )
+
+    result = await _converse(hass)
+
+    assert result.response.speech["plain"]["speech"] == "Done."
+    second = gomodel.bodies("/chat/completions")[1]
+    assert [call["id"] for call in second["messages"][-3]["tool_calls"]] == ["call-1", "call-2"]
+    assert second["messages"][-3]["tool_calls"][1]["function"]["arguments"] == "{}"
+
+
+async def test_no_chunks(
+    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+) -> None:
+    """A stream without any choice is no answer."""
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.chat_replies.append([_chunk()])
+
+    result = await _converse(hass)
+
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+
+
+async def test_lost_midway(
+    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+) -> None:
+    """A stream that breaks off is an error, and the agent is unavailable until GoModel answers."""
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.chat_replies.append([_chunk({"role": "assistant", "content": "Hi"}), LOST])
+
+    result = await _converse(hass)
+    await hass.async_block_till_done()
+
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+    state = hass.states.get(AGENT)
+    assert state is not None
+    assert state.state == STATE_UNAVAILABLE

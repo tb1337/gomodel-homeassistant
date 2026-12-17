@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass, field
 from email.parser import BytesParser
 from email.policy import HTTP
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 from unittest.mock import AsyncMock, patch
 
 import httpx2
@@ -32,7 +32,7 @@ from .const import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import AsyncIterator, Callable, Iterator
     from pathlib import Path
 
     from homeassistant.core import HomeAssistant
@@ -77,7 +77,8 @@ class FakeGoModel:
     status: int | None = 200
     key: str = API_KEY
     failures: dict[str, int | None] = field(default_factory=dict)
-    chat_replies: list[dict[str, Any]] = field(default_factory=list)
+    # Whole answers, streamed in chunks, or the list of chunks to stream (``LOST`` breaks it).
+    chat_replies: list[dict[str, Any] | list[dict[str, Any] | None]] = field(default_factory=list)
     transcript: str = "Turn on the light."
     decision_reply: dict[str, Any] = field(default_factory=dict)
     image_reply: dict[str, Any] = field(
@@ -106,7 +107,7 @@ class FakeGoModel:
             return _error(status)
         routes: dict[str, Callable[[], httpx2.Response]] = {
             "/models": self._models,
-            "/chat/completions": lambda: httpx2.Response(200, json=self.chat_replies.pop(0)),
+            "/chat/completions": lambda: _streamed(self.chat_replies.pop(0)),
             "/audio/transcriptions": lambda: httpx2.Response(200, json={"text": self.transcript}),
             "/audio/voices": self._voices,
             "/images/generations": lambda: httpx2.Response(200, json=self.image_reply),
@@ -152,6 +153,74 @@ class FakeGoModel:
                 ).append(payload)
             forms.append(fields)
         return forms
+
+
+LOST = None
+
+
+class _Events(httpx2.AsyncByteStream):
+    """Server-sent events of chunks; ``LOST`` among them breaks the connection there."""
+
+    def __init__(self, chunks: list[dict[str, Any] | None]) -> None:
+        self.chunks = chunks
+
+    @override
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self.chunks:
+            if chunk is LOST:
+                msg = "connection lost"
+                raise httpx2.ReadError(msg)
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
+        yield b"data: [DONE]\n\n"
+
+
+def _streamed(reply: dict[str, Any] | list[dict[str, Any] | None]) -> httpx2.Response:
+    """Stream a reply as server-sent events: a whole answer in chunks, or the chunks given."""
+    chunks: list[dict[str, Any] | None] = reply if isinstance(reply, list) else list(_chunks(reply))
+    return httpx2.Response(
+        200, headers={"Content-Type": "text/event-stream"}, stream=_Events(chunks)
+    )
+
+
+def _chunks(reply: dict[str, Any]) -> list[dict[str, Any]]:
+    """Split an answer of chat completions into chunks as a provider streams them.
+
+    The text comes in two pieces, each tool call in a piece with its name and one with its
+    arguments, the reason to finish last.
+    """
+    head = {key: reply[key] for key in ("id", "created", "model")}
+    chunks: list[dict[str, Any]] = []
+
+    def chunk(delta: dict[str, Any], finish_reason: str | None = None) -> None:
+        choice = {"index": 0, "delta": delta, "finish_reason": finish_reason}
+        chunks.append({**head, "object": "chat.completion.chunk", "choices": [choice]})
+
+    for choice in reply["choices"]:
+        message = choice["message"]
+        chunk({"role": "assistant"})
+        if text := message.get("content"):
+            half = len(text) // 2
+            chunk({"content": text[:half]})
+            chunk({"content": text[half:]})
+        for index, call in enumerate(message.get("tool_calls") or []):
+            function = call["function"]
+            chunk(
+                {
+                    "tool_calls": [
+                        {
+                            "index": index,
+                            "id": call["id"],
+                            "type": "function",
+                            "function": {"name": function["name"], "arguments": ""},
+                        }
+                    ]
+                }
+            )
+            chunk(
+                {"tool_calls": [{"index": index, "function": {"arguments": function["arguments"]}}]}
+            )
+        chunk({}, choice["finish_reason"])
+    return chunks
 
 
 def _error(status: int) -> httpx2.Response:

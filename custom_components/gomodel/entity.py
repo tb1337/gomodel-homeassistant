@@ -25,9 +25,9 @@ from openai import (
 )
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
+    ChatCompletionChunk,
     ChatCompletionContentPartParam,
     ChatCompletionFunctionToolParam,
-    ChatCompletionMessage,
     ChatCompletionMessageFunctionToolCallParam,
     ChatCompletionMessageParam,
     ChatCompletionSystemMessageParam,
@@ -43,7 +43,7 @@ from .coordinator import GoModelCoordinator
 from .schema import adjust_schema
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
     from pathlib import Path
 
     from homeassistant.config_entries import ConfigSubentry
@@ -80,30 +80,38 @@ class GoModelEntity(CoordinatorEntity[GoModelCoordinator]):
         """Await a request to GoModel and keep the coordinator's view of GoModel up to date."""
         try:
             result = await request
-        except (AuthenticationError, PermissionDeniedError) as err:
-            await self.coordinator.async_request_refresh()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="invalid_auth"
-            ) from err
-        except APIConnectionError as err:
-            self.coordinator.mark_connection_error()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="cannot_connect"
-            ) from err
         except OpenAIError as err:
-            # GoModel answered, so the entity stays available.
-            self.coordinator.async_set_updated_data(None)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="request_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise await self._failure(err) from err
         self.coordinator.async_set_updated_data(None)
         return result
 
+    async def _stream[T](self, chunks: AsyncIterable[T]) -> AsyncGenerator[T]:
+        """Pass a stream of GoModel on; a failure midway counts as one of the request."""
+        try:
+            async for chunk in chunks:
+                yield chunk
+        except OpenAIError as err:
+            raise await self._failure(err) from err
+
+    async def _failure(self, err: OpenAIError) -> HomeAssistantError:
+        """Tell the coordinator what a failed request says about GoModel; return the error."""
+        if isinstance(err, AuthenticationError | PermissionDeniedError):
+            await self.coordinator.async_request_refresh()
+            return HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_auth")
+        if isinstance(err, APIConnectionError):
+            self.coordinator.mark_connection_error()
+            return HomeAssistantError(translation_domain=DOMAIN, translation_key="cannot_connect")
+        # GoModel answered, so the entity stays available.
+        self.coordinator.async_set_updated_data(None)
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="request_failed",
+            translation_placeholders={"error": str(err)},
+        )
+
 
 class GoModelChatEntity(GoModelEntity):
-    """An entity that answers a chat log through GoModel's chat completions."""
+    """An entity that answers a chat log through GoModel's chat completions, streamed."""
 
     async def _async_handle_chat_log(
         self,
@@ -144,22 +152,21 @@ class GoModelChatEntity(GoModelEntity):
         create = chat_completions(self.coordinator.client).create
 
         for _ in range(MAX_TOOL_ITERATIONS):
-            result = await self._request(
+            chunks = await self._request(
                 create(
                     model=self.model,
                     messages=messages,
                     tools=tools,
                     response_format=response_format,
                     user=chat_log.conversation_id,
+                    stream=True,
                 )
             )
-            if not result.choices:
-                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_answer")
             messages.extend(
                 [
                     message
                     async for content in chat_log.async_add_delta_content_stream(
-                        self.entity_id, _deltas(result.choices[0].message)
+                        self.entity_id, _deltas(self._stream(chunks))
                     )
                     if (message := _to_message(content)) is not None
                 ]
@@ -256,24 +263,57 @@ def _to_message(content: conversation.Content) -> ChatCompletionMessageParam | N
 
 
 async def _deltas(
-    message: ChatCompletionMessage,
+    chunks: AsyncIterable[ChatCompletionChunk],
 ) -> AsyncGenerator[conversation.AssistantContentDeltaDict]:
-    """Hand the model's message to the chat log, with its calls of tools."""
-    delta: conversation.AssistantContentDeltaDict = {
-        "role": message.role,
-        "content": message.content,
-    }
-    if message.tool_calls:
-        delta["tool_calls"] = [
-            llm.ToolInput(
-                id=tool_call.id,
-                tool_name=tool_call.function.name,
-                tool_args=_arguments(tool_call.function.arguments),
-            )
-            for tool_call in message.tool_calls
-            if tool_call.type == "function"
-        ]
-    yield delta
+    """Hand the model's streamed message to the chat log as it comes, with its calls of tools.
+
+    The pieces of a tool call come by the call's index; the calls go on once the model finishes
+    them, or once the stream ends.
+    """
+    answered = False
+    role_given = False
+    calls: dict[int, dict[str, str]] = {}
+    async for chunk in chunks:
+        if not chunk.choices:
+            continue
+        answered = True
+        choice = chunk.choices[0]
+        delta: conversation.AssistantContentDeltaDict = {}
+        if not role_given:
+            role_given = True
+            delta["role"] = "assistant"
+        if choice.delta.content:
+            delta["content"] = choice.delta.content
+        for piece in choice.delta.tool_calls or []:
+            call = calls.setdefault(piece.index, {"id": "", "name": "", "arguments": ""})
+            if piece.id:
+                call["id"] = piece.id
+            if piece.function and piece.function.name:
+                call["name"] = piece.function.name
+            if piece.function and piece.function.arguments:
+                call["arguments"] += piece.function.arguments
+        if choice.finish_reason and calls:
+            delta["tool_calls"] = _tool_calls(calls)
+        if delta:
+            yield delta
+    if not answered:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_answer")
+    if calls:
+        yield {"tool_calls": _tool_calls(calls)}
+
+
+def _tool_calls(calls: dict[int, dict[str, str]]) -> list[llm.ToolInput]:
+    """Return the collected calls of tools in their order, and forget them."""
+    inputs = [
+        llm.ToolInput(
+            id=call["id"],
+            tool_name=call["name"],
+            tool_args=_arguments(call["arguments"]) if call["arguments"] else {},
+        )
+        for _, call in sorted(calls.items())
+    ]
+    calls.clear()
+    return inputs
 
 
 def _arguments(arguments: str) -> Any:
