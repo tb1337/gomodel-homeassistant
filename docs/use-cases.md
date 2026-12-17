@@ -1,7 +1,7 @@
 # Use cases and examples
 
-What the integration's entities do together, with made-up entity ids; yours are named after the
-models you pick.
+What the integration's entities do together, with the entity ids of the default names; yours
+follow the names you type.
 
 ## A voice assistant on your own gateway
 
@@ -21,7 +21,7 @@ triggers:
 actions:
   - action: ai_task.generate_data
     data:
-      entity_id: ai_task.example_provider_example_chat
+      entity_id: ai_task.gomodel_ai_task
       task_name: Morning
       instructions: >-
         Write two short sentences for the morning. The weather today:
@@ -29,7 +29,7 @@ actions:
     response_variable: summary
   - action: tts.speak
     target:
-      entity_id: tts.example_provider_example_speech
+      entity_id: tts.gomodel_tts
     data:
       media_player_entity_id: media_player.kitchen
       message: "{{ summary.data }}"
@@ -43,7 +43,7 @@ A chat model that reads images answers in a structure an automation can test:
 actions:
   - action: ai_task.generate_data
     data:
-      entity_id: ai_task.example_provider_example_chat
+      entity_id: ai_task.gomodel_ai_task
       task_name: Front door
       instructions: Is there a parcel at the front door?
       structure:
@@ -70,7 +70,7 @@ model is sure:
 actions:
   - action: ai_task.evaluate
     data:
-      entity_id: ai_task.example_provider_example_decision
+      entity_id: ai_task.gomodel_evaluation
       task_name: Away
       state: >-
         {{ {'doors': states.binary_sensor | selectattr('state', 'eq', 'on')
@@ -97,7 +97,7 @@ An image model draws a picture for a dashboard or a notification:
 actions:
   - action: ai_task.generate_image
     data:
-      entity_id: ai_task.example_provider_example_image
+      entity_id: ai_task.gomodel_image
       task_name: Season
       instructions: A calm watercolor of the garden in {{ now().strftime('%B') }}.
     response_variable: picture

@@ -58,7 +58,7 @@ Go to **Settings → Devices & services**, select **Add integration** and choose
 
 Then add the entities to the entry: **Add conversation agent** picks a model, the instructions and
 the AI tools; **Add AI task** a chat model; **Add image generation** an image model; **Add evaluation** a decision model; **Add speech to text** a transcription model; **Add text to speech** a speech
-model and its voice.
+model and its voice. Each takes a name for its device and entity, such as `GoModel Conversation`.
 
 ## Documentation
 

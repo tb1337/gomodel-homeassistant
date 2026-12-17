@@ -5,7 +5,14 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
-from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CONF_PROMPT, CONF_URL
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_LLM_HASS_API,
+    CONF_MODEL,
+    CONF_NAME,
+    CONF_PROMPT,
+    CONF_URL,
+)
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import llm
 from homeassistant.helpers.selector import TextSelector
@@ -18,12 +25,13 @@ from .conftest import subentry_id
 from .const import (
     API_KEY,
     CHAT_MODEL,
+    DECISION_MODEL,
     ENTRY_DATA,
     HOST,
     IMAGE_MODEL,
-    MODELS,
     NEW_API_KEY,
     PLAIN_MODEL,
+    ROUTER_MODEL,
     SPEECH_MODEL,
     TRANSCRIPTION_MODEL,
     URL,
@@ -196,10 +204,22 @@ def _suggested(result: SubentryFlowResult) -> dict[str, Any]:
     }
 
 
+def _defaults(result: SubentryFlowResult) -> dict[str, Any]:
+    assert result["data_schema"] is not None
+    return {
+        str(key): key.default()
+        for key in result["data_schema"].schema
+        if callable(getattr(key, "default", None))
+    }
+
+
 async def test_add_conversation(
     hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
 ) -> None:
-    """A new agent offers the chat models and those without a mode, with recommended options."""
+    """A new agent offers the chat models and those without a mode, with recommended options.
+
+    It takes the name typed, which names its device and entity.
+    """
     assert gomodel
     assert await setup_integration(hass, config_entry)
 
@@ -217,18 +237,24 @@ async def test_add_conversation(
         CONF_PROMPT: llm.DEFAULT_INSTRUCTIONS_PROMPT,
         CONF_LLM_HASS_API: [llm.LLM_API_ASSIST],
     }
+    assert _defaults(result) == {CONF_NAME: "GoModel Conversation"}
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "Be brief.", CONF_LLM_HASS_API: []},
+        {
+            CONF_NAME: " Kitchen Helper ",
+            CONF_MODEL: CHAT_MODEL,
+            CONF_PROMPT: "Be brief.",
+            CONF_LLM_HASS_API: [],
+        },
     )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (subentry,) = config_entry.subentries.values()
-    assert subentry.title == CHAT_MODEL
+    assert subentry.title == "Kitchen Helper"
     assert subentry.data == {CONF_MODEL: CHAT_MODEL, CONF_PROMPT: "Be brief."}
-    assert hass.states.get("conversation.example_provider_example_chat") is not None
+    assert hass.states.get("conversation.kitchen_helper") is not None
 
 
 async def test_reconfigure_conversation(
@@ -252,6 +278,8 @@ async def test_reconfigure_conversation(
         CONF_PROMPT: "You answer briefly.",
         CONF_LLM_HASS_API: [llm.LLM_API_ASSIST],
     }
+    assert result["data_schema"] is not None
+    assert CONF_NAME not in result["data_schema"].schema
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
@@ -262,7 +290,7 @@ async def test_reconfigure_conversation(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     changed = conversation_entry.subentries[subentry.subentry_id]
-    assert changed.title == PLAIN_MODEL
+    assert changed.title == subentry.title
     assert changed.data == {CONF_MODEL: PLAIN_MODEL, CONF_LLM_HASS_API: [llm.LLM_API_ASSIST]}
 
 
@@ -364,9 +392,9 @@ async def test_add_stt(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (subentry,) = config_entry.get_subentries_of_type("stt")
-    assert subentry.title == TRANSCRIPTION_MODEL
+    assert subentry.title == "GoModel STT"
     assert subentry.data == {CONF_MODEL: TRANSCRIPTION_MODEL, "custom_prompt_keywords": True}
-    assert hass.states.get("stt.example_provider_example_transcribe") is not None
+    assert hass.states.get("stt.gomodel_stt") is not None
 
 
 @pytest.mark.parametrize(
@@ -430,7 +458,7 @@ async def test_add_tts(
     ]
 
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_MODEL: SPEECH_MODEL}
+        result["flow_id"], {CONF_NAME: "Announcer", CONF_MODEL: SPEECH_MODEL}
     )
 
     assert result["step_id"] == "voice"
@@ -451,9 +479,9 @@ async def test_add_tts(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (subentry,) = config_entry.get_subentries_of_type("tts")
-    assert subentry.title == SPEECH_MODEL
+    assert subentry.title == "Announcer"
     assert subentry.data == {CONF_MODEL: SPEECH_MODEL, "voice": "voice-b"}
-    assert hass.states.get("tts.example_provider_example_speech") is not None
+    assert hass.states.get("tts.announcer") is not None
 
 
 async def test_tts_voice_typed(
@@ -524,6 +552,7 @@ async def test_reconfigure_tts(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     (subentry,) = tts_entry.get_subentries_of_type("tts")
+    assert subentry.title == SPEECH_MODEL
     assert subentry.data == {CONF_MODEL: model, "voice": "voice-b"}
 
 
@@ -553,14 +582,15 @@ async def test_add_ai_task(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     (subentry,) = config_entry.get_subentries_of_type("ai_task_data")
+    assert subentry.title == "GoModel AI Task"
     assert subentry.data == {CONF_MODEL: CHAT_MODEL}
-    assert hass.states.get("ai_task.example_provider_example_chat") is not None
+    assert hass.states.get("ai_task.gomodel_ai_task") is not None
 
 
 async def test_reconfigure_ai_task(
     hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
 ) -> None:
-    """A changed AI task shows its model and keeps the new one."""
+    """A changed AI task shows its model and keeps the new one, and its name."""
     assert gomodel
     assert await setup_integration(hass, ai_task_entry)
 
@@ -580,7 +610,8 @@ async def test_reconfigure_ai_task(
 
     assert result["reason"] == "reconfigure_successful"
     (subentry,) = ai_task_entry.get_subentries_of_type("ai_task_data")
-    assert subentry.title == PLAIN_MODEL
+    assert subentry.title == CHAT_MODEL
+    assert subentry.data == {CONF_MODEL: PLAIN_MODEL}
 
 
 async def test_add_image(
@@ -605,13 +636,13 @@ async def test_add_image(
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hass.states.get("ai_task.example_provider_example_image") is not None
+    assert hass.states.get("ai_task.gomodel_image") is not None
 
 
 async def test_add_evaluate(
     hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
 ) -> None:
-    """An evaluation offers every model, and a typed one."""
+    """An evaluation offers the models named as decision models, and takes a typed one."""
     assert gomodel
     assert await setup_integration(hass, config_entry)
 
@@ -621,16 +652,41 @@ async def test_add_evaluate(
 
     assert result["data_schema"] is not None
     config = result["data_schema"].schema[CONF_MODEL].config
-    assert len(config["options"]) == len(MODELS)
+    assert [option["value"] for option in config["options"]] == [DECISION_MODEL, ROUTER_MODEL]
     assert config["custom_value"]
+    assert gomodel.bodies("/decisions") == [{}]
 
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {CONF_MODEL: "example-provider/typed-decision"}
+        result["flow_id"], {CONF_NAME: " ", CONF_MODEL: "example-provider/typed"}
     )
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "example-provider/typed-decision"
+    assert result["title"] == "GoModel Evaluation"
+    assert result["data"] == {CONF_MODEL: "example-provider/typed"}
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [(404, "no_decisions"), (401, "invalid_auth"), (None, "cannot_connect")],
+)
+async def test_evaluate_without_decisions(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    config_entry: MockConfigEntry,
+    status: int | None,
+    reason: str,
+) -> None:
+    """An evaluation stops where GoModel has no provider of decisions, or cannot be asked."""
+    assert await setup_integration(hass, config_entry)
+    gomodel.failures["/decisions"] = status
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "ai_task_evaluate"), context={"source": SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == reason
 
 
 async def test_reconfigure(

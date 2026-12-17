@@ -66,6 +66,20 @@ def _returned(name: str) -> set[str]:
     )
 
 
+def _fetch_aborts(tree: ast.Module, flow: type) -> set[str]:
+    """Return the reasons a subentry's flow stops with as it fetches the models."""
+    classes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
+    return _constants(
+        node.value
+        for base in flow.__mro__
+        if base.__name__ in classes
+        for function in classes[base.__name__].body
+        if isinstance(function, ast.AsyncFunctionDef) and function.name == "_fetch_models"
+        for node in ast.walk(function)
+        if isinstance(node, ast.Return) and node.value is not None
+    )
+
+
 def _dict_keys(node: ast.AST) -> set[str]:
     return _constants(
         key
@@ -169,20 +183,18 @@ def test_flows_have_their_texts(config_entry: MockConfigEntry, language: str) ->
         and key.value == "base"
     } | _returned("connect_error")
     steps = set(config["step"]).union(*(set(flow["step"]) for flow in subentries.values()))
-    subentry_aborts = (
-        _returned("_fetch_models") | _returned("connect_error") | {"reconfigure_successful"}
-    )
+    subentry_aborts = _returned("connect_error") | {"reconfigure_successful"}
 
     assert _keyword_constants("config_flow.py", "step_id") <= steps
     assert _keyword_constants("config_flow.py", "reason") <= set(config["abort"])
     assert raised <= set(config["error"])
-    assert subentries.keys() == set(
-        GoModelConfigFlow.async_get_supported_subentry_types(config_entry)
-    )
+    flows = GoModelConfigFlow.async_get_supported_subentry_types(config_entry)
+    assert subentries.keys() == set(flows)
     for kind, flow in subentries.items():
+        aborts = subentry_aborts | _fetch_aborts(tree, flows[kind])
         assert {"entry_type", "initiate_flow", "step", "abort"} <= flow.keys(), kind
         assert flow["initiate_flow"].keys() == {"user", "reconfigure"}, kind
-        assert subentry_aborts <= flow["abort"].keys(), kind
+        assert aborts <= flow["abort"].keys(), kind
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

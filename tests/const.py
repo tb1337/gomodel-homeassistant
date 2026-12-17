@@ -16,6 +16,8 @@ TRANSCRIPTION_MODEL: Final = "example-provider/example-transcribe"
 SPEECH_MODEL: Final = "example-provider/example-speech"
 IMAGE_MODEL: Final = "example-provider/example-image"
 DECISION_MODEL: Final = "example-provider/example-decision"
+# A decision model known by its name only.
+ROUTER_MODEL: Final = "example-provider/example-router"
 
 VOICES: Final = [{"id": "voice-a", "name": "Voice A"}, {"id": "voice-b"}]
 
@@ -26,6 +28,8 @@ MODELS: Final[list[dict[str, Any]]] = [
     {"id": TRANSCRIPTION_MODEL, "metadata": {"modes": ["audio_transcription"]}},
     {"id": SPEECH_MODEL, "metadata": {"modes": ["audio_speech"]}},
     {"id": IMAGE_MODEL, "metadata": {"modes": ["image_generation"]}},
+    {"id": DECISION_MODEL, "metadata": {"modes": ["decision"]}},
+    {"id": ROUTER_MODEL, "metadata": {"display_name": "Example Kev Router", "modes": ["decision"]}},
     {"id": PLAIN_MODEL},
 ]
 

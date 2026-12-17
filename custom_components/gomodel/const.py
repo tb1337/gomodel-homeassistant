@@ -23,6 +23,10 @@ TRANSCRIPTION_MODES: Final = frozenset({"audio_transcription"})
 SPEECH_MODES: Final = frozenset({"audio_speech"})
 IMAGE_MODES: Final = frozenset({"image_generation"})
 
+# What names a decision model, as GoModel knows no mode for them: TypeSafe's Jev and Kev,
+# OpenAI's gpt-6-luna, Microsoft-Decision-1.
+DECISION_MODEL_HINTS: Final = ("jev", "kev", "luna", "decision")
+
 # How many rounds of tool calls one answer may take.
 MAX_TOOL_ITERATIONS: Final = 10
 

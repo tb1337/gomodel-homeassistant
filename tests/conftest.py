@@ -112,7 +112,7 @@ class FakeGoModel:
             "/audio/voices": self._voices,
             "/images/generations": lambda: httpx2.Response(200, json=self.image_reply),
             "/images/edits": lambda: httpx2.Response(200, json=self.image_reply),
-            "/decisions": lambda: httpx2.Response(200, json=self.decision_reply),
+            "/decisions": lambda: self._decisions(request),
             "/audio/speech": lambda: httpx2.Response(
                 200, content=SPEECH, headers={"Content-Type": "audio/mpeg"}
             ),
@@ -123,6 +123,11 @@ class FakeGoModel:
     def _models(self) -> httpx2.Response:
         models = [{"object": "model", "created": 0, "owned_by": "x", **m} for m in MODELS]
         return httpx2.Response(200, json={"object": "list", "data": models})
+
+    def _decisions(self, request: httpx2.Request) -> httpx2.Response:
+        if "model" not in json.loads(request.content):
+            return _error(400)
+        return httpx2.Response(200, json=self.decision_reply)
 
     def _voices(self) -> httpx2.Response:
         if self.voices is None:

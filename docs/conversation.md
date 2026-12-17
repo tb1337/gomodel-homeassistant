@@ -11,13 +11,14 @@ many as you like, with different models or instructions.
 
 | Parameter | Meaning |
 | --- | --- |
+| **Name** | The name of its device and entity, `GoModel Conversation` unless you type another |
 | **Model** | A chat model of GoModel. The list shows the models whose metadata in GoModel names the mode `chat` or `responses`, and the models without a mode, such as most local ones; the name GoModel shows comes first, its id in brackets |
 | **Instructions** | How the agent answers; a template. It starts with Home Assistant's recommended instructions |
 | **AI tools** | What the agent may use and control in Home Assistant, such as **Assist**. Without one, the agent only talks |
 
-The agent and its device are named after the model, such as
-`conversation.example_provider_example_chat`; rename them as you like. **Reconfigure** on the
-agent changes its parameters.
+The agent and its device are named after the subentry, such as
+`conversation.gomodel_conversation`; rename them as you like. **Reconfigure** on the agent
+changes its parameters and keeps its name.
 
 Then pick the agent in **Settings → Voice assistants** for an assistant.
 

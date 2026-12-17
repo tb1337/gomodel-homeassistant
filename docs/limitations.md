@@ -2,8 +2,9 @@
 
 - An AI task with a structure asks for strict JSON; a model or provider without structured
   outputs refuses the task or answers without the structure.
-- Evaluation needs a provider of decisions in GoModel (`openai`, `jev`, `openrouter` or `azure`);
-  GoModel's metadata names no mode for them, so the list shows every model.
+- Evaluation needs a provider of decisions in GoModel (`openai`, `jev`, `openrouter` or `azure`).
+  GoModel's metadata names no mode for decision models, so the list shows those whose id or name
+  marks them (`jev`, `kev`, `luna`, `decision`); type any other.
 - AI tasks take images and PDFs as attachments, nothing else; image generation and evaluation
   take images only. An edit cannot take a mask: the model decides what to change.
 - GoModel names no languages or audio formats of a model: speech to text and text to speech

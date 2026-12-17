@@ -8,15 +8,16 @@ model of GoModel.
 Open the GoModel entry under **Settings → Devices & services** and select **Add text to
 speech**. Each one is a subentry of the entry, with a device and an entity of its own.
 
-1. **Model**: a speech model of GoModel. The list shows the models whose metadata in GoModel
+1. **Name** and **Model**: the name of its device and entity, `GoModel TTS` unless you type
+   another, and a speech model of GoModel. The list shows the models whose metadata in GoModel
    names the mode `audio_speech`, and the models without a mode.
 2. **Voice**: the voice it speaks with unless Assist or an action picks another. The list shows
    the voices GoModel lists for the model (`GET /v1/audio/voices?model=`); type the id of
    another one if you like. Where GoModel lists no voices for the model's provider, such as for
    a hosted OpenAI-compatible API, type the id of a voice the provider knows.
 
-The entity is named after the model, such as `tts.example_provider_example_speech`.
-**Reconfigure** changes the model and the voice.
+The entity is named after the subentry, such as `tts.gomodel_tts`. **Reconfigure** changes the
+model and the voice and keeps its name.
 
 Then pick the entity as **Text-to-speech** of an assistant in **Settings → Voice assistants**;
 its voices are offered there too.
@@ -32,7 +33,7 @@ An action can pick another voice with the option `voice`:
 ```yaml
 action: tts.speak
 target:
-  entity_id: tts.example_provider_example_speech
+  entity_id: tts.gomodel_tts
 data:
   media_player_entity_id: media_player.kitchen
   message: The washing machine is done.

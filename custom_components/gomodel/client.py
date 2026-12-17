@@ -9,7 +9,15 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import CONF_API_KEY, CONF_URL
 from homeassistant.helpers.httpx_client import get_async_client
-from openai import AsyncOpenAI, AuthenticationError, OpenAIError, PermissionDeniedError
+from openai import (
+    AsyncOpenAI,
+    AuthenticationError,
+    BadRequestError,
+    NotFoundError,
+    OpenAIError,
+    PermissionDeniedError,
+    UnprocessableEntityError,
+)
 from openai.resources.audio.speech import AsyncSpeech
 from openai.resources.audio.transcriptions import AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
@@ -81,6 +89,21 @@ async def list_voices(client: AsyncOpenAI, model: str) -> list[GoModelVoice]:
             GoModelVoice(id=voice_id, name=name if isinstance(name, str) and name else voice_id)
         )
     return voices
+
+
+async def decisions_available(client: AsyncOpenAI) -> bool:
+    """Whether GoModel answers decisions at all.
+
+    It does only with an openai, jev, openrouter or azure provider. The request names no model,
+    so GoModel refuses it before any provider is asked.
+    """
+    try:
+        await client.post("/decisions", body={}, cast_to=object, options={"timeout": TIMEOUT})
+    except NotFoundError:
+        return False
+    except BadRequestError, UnprocessableEntityError:
+        pass
+    return True
 
 
 def decisions(client: AsyncOpenAI) -> AsyncDecisions:

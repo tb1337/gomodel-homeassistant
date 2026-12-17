@@ -14,7 +14,14 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_API_KEY, CONF_LLM_HASS_API, CONF_MODEL, CONF_PROMPT, CONF_URL
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_LLM_HASS_API,
+    CONF_MODEL,
+    CONF_NAME,
+    CONF_PROMPT,
+    CONF_URL,
+)
 from homeassistant.core import callback
 from homeassistant.helpers import llm
 from homeassistant.helpers.selector import (
@@ -29,13 +36,20 @@ from homeassistant.helpers.selector import (
 )
 from openai import BadRequestError, OpenAIError
 
-from .client import connect_error, create_client, list_models, list_voices
+from .client import (
+    connect_error,
+    create_client,
+    decisions_available,
+    list_models,
+    list_voices,
+)
 from .const import (
     CHAT_MODES,
     CONF_CUSTOM_PROMPT_KEYWORDS,
     CONF_STT_KEYWORDS,
     CONF_STT_PROMPT,
     CONF_VOICE,
+    DECISION_MODEL_HINTS,
     DOMAIN,
     IMAGE_MODES,
     RECOMMENDED_CONVERSATION_OPTIONS,
@@ -178,6 +192,8 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
 
     # The modes of the models the subentry offers; None offers every model.
     modes: frozenset[str] | None
+    # The name a new subentry and its device get, unless the user types another.
+    default_name: str
 
     def __init__(self) -> None:
         """Start without the models, which the form fetches."""
@@ -199,12 +215,18 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         except Exception:
             _LOGGER.exception("Unexpected error while fetching the models")
             return "unknown"
-        self.models = [
-            model
-            for model in models
-            if self.modes is None or not model.modes or model.modes & self.modes
-        ]
+        self.models = [model for model in models if self._offers(model)]
         return None
+
+    def _offers(self, model: GoModelModel) -> bool:
+        """Whether the subentry offers a model: one of its modes, or none at all."""
+        return self.modes is None or not model.modes or bool(model.modes & self.modes)
+
+    def _name_field(self) -> dict[Any, Any]:
+        """Ask a new subentry for its name; a changed one keeps it."""
+        if not self._is_new:
+            return {}
+        return {probatio.Required(CONF_NAME, default=self.default_name): str}
 
     def _model_selector(self, *, custom_value: bool = False) -> SelectSelector:
         """Offer the fetched models by name, sorted."""
@@ -224,11 +246,12 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         )
 
     def _save(self, data: dict[str, Any]) -> SubentryFlowResult:
-        """Create the subentry, or change it, titled by its model."""
+        """Create the subentry under its name, or change it and keep the name."""
         if self._is_new:
-            return self.async_create_entry(title=data[CONF_MODEL], data=data)
+            name = str(data.pop(CONF_NAME, "")).strip() or self.default_name
+            return self.async_create_entry(title=name, data=data)
         return self.async_update_and_abort(
-            self._get_entry(), self._get_reconfigure_subentry(), title=data[CONF_MODEL], data=data
+            self._get_entry(), self._get_reconfigure_subentry(), data=data
         )
 
 
@@ -236,6 +259,7 @@ class ConversationFlow(GoModelSubentryFlow):
     """Add or change a conversation agent: a chat model, its prompt and its AI tools."""
 
     modes = CHAT_MODES
+    default_name = "GoModel Conversation"
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add a conversation agent, with the recommended prompt and tools."""
@@ -268,6 +292,7 @@ class ConversationFlow(GoModelSubentryFlow):
         picked = [api for api in options.get(CONF_LLM_HASS_API, []) if api in known]
         schema = probatio.Schema(
             {
+                **self._name_field(),
                 probatio.Required(CONF_MODEL): self._model_selector(),
                 probatio.Optional(CONF_PROMPT): TemplateSelector(),
                 probatio.Optional(CONF_LLM_HASS_API): SelectSelector(
@@ -307,7 +332,10 @@ class ModelOnlyFlow(GoModelSubentryFlow):
             return self.async_abort(reason=reason)
         options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
         schema = probatio.Schema(
-            {probatio.Required(CONF_MODEL): self._model_selector(custom_value=self.custom_model)}
+            {
+                **self._name_field(),
+                probatio.Required(CONF_MODEL): self._model_selector(custom_value=self.custom_model),
+            }
         )
         return self.async_show_form(
             step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
@@ -318,28 +346,51 @@ class AITaskDataFlow(ModelOnlyFlow):
     """Add or change an AI task entity that generates data: a chat model."""
 
     modes = CHAT_MODES
+    default_name = "GoModel AI Task"
 
 
 class AITaskEvaluateFlow(ModelOnlyFlow):
     """Add or change an AI task entity that evaluates: a decision model.
 
-    GoModel's metadata knows no mode of decisions: every model is offered, and one may be typed.
+    GoModel's metadata knows no mode of decisions: the flow offers the models whose name says
+    they are one, and takes a typed one; without a provider of decisions it stops.
     """
 
     modes = None
     custom_model = True
+    default_name = "GoModel Evaluation"
+
+    @override
+    async def _fetch_models(self) -> str | None:
+        """Fetch the decision models; stop where GoModel answers no decisions."""
+        if reason := await super()._fetch_models():
+            return reason
+        entry: GoModelConfigEntry = self._get_entry()
+        try:
+            available = await decisions_available(entry.runtime_data.client)
+        except OpenAIError as err:
+            return connect_error(err)
+        return None if available else "no_decisions"
+
+    @override
+    def _offers(self, model: GoModelModel) -> bool:
+        """Whether a model's id or name names a decision model."""
+        names = f"{model.id} {model.name}".lower()
+        return any(hint in names for hint in DECISION_MODEL_HINTS)
 
 
 class AITaskImageFlow(ModelOnlyFlow):
     """Add or change an AI task entity that generates images: an image model."""
 
     modes = IMAGE_MODES
+    default_name = "GoModel Image"
 
 
 class STTFlow(GoModelSubentryFlow):
     """Add or change a speech-to-text entity: a transcription model, its prompt and keywords."""
 
     modes = TRANSCRIPTION_MODES
+    default_name = "GoModel STT"
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add a speech-to-text entity."""
@@ -364,6 +415,7 @@ class STTFlow(GoModelSubentryFlow):
         custom: FieldCondition = {"field": CONF_CUSTOM_PROMPT_KEYWORDS, "value": True}
         schema = probatio.Schema(
             {
+                **self._name_field(),
                 probatio.Required(CONF_MODEL): self._model_selector(),
                 probatio.Required(
                     CONF_CUSTOM_PROMPT_KEYWORDS,
@@ -382,6 +434,7 @@ class TTSFlow(GoModelSubentryFlow):
     """Add or change a text-to-speech entity: a speech model, then one of its voices."""
 
     modes = SPEECH_MODES
+    default_name = "GoModel TTS"
 
     def __init__(self) -> None:
         """Start without the model, which the first step asks for."""
@@ -406,7 +459,9 @@ class TTSFlow(GoModelSubentryFlow):
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
         options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
-        schema = probatio.Schema({probatio.Required(CONF_MODEL): self._model_selector()})
+        schema = probatio.Schema(
+            {**self._name_field(), probatio.Required(CONF_MODEL): self._model_selector()}
+        )
         return self.async_show_form(
             step_id="init", data_schema=self.add_suggested_values_to_schema(schema, options)
         )
