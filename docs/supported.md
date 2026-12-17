@@ -8,7 +8,7 @@ providers you set up in GoModel.
 | --- | --- | --- |
 | [Conversation agent](conversation.md) | `POST /v1/chat/completions` | Chat; function calling for AI tools |
 | [AI task](ai-task.md) | `POST /v1/chat/completions` | Chat; structured outputs for a structure; images or PDFs for attachments |
-| [Image generation](ai-task.md#generating-images) | `POST /v1/images/generations` | Image generation |
+| [Image generation](ai-task.md#generating-images) | `POST /v1/images/generations`, `POST /v1/images/edits` | Image generation; image edits for attachments |
 | [Evaluation](ai-task.md#evaluating) | `POST /v1/decisions` | A decision model of an `openai`, `jev`, `openrouter` or `azure` provider |
 | [Speech to text](speech-to-text.md) | `POST /v1/audio/transcriptions` | Transcription of WAV |
 | [Text to speech](text-to-speech.md) | `POST /v1/audio/speech`, `GET /v1/audio/voices` | Speech as MP3; a voice listing for the list of voices |

@@ -75,7 +75,22 @@ data:
 response_variable: image
 ```
 
-Images from attachments, such as changing a photo, are not supported yet.
+**Attachments** turn the task into an edit: the attached images (PNG, JPEG or WebP) go with the
+instructions to GoModel's `POST /v1/images/edits`, such as to change a photo or to combine
+several. Which models edit images, and how many at once, is up to their provider; GoModel names
+a model that cannot in its error.
+
+```yaml
+action: ai_task.generate_image
+data:
+  entity_id: ai_task.example_provider_example_image
+  task_name: Snow
+  instructions: The same garden, covered in snow.
+  attachments:
+    media_content_id: media-source://camera/camera.garden
+    media_content_type: image/jpeg
+response_variable: image
+```
 
 ## Evaluating
 

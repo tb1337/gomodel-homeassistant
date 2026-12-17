@@ -21,7 +21,7 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 - **Conversation agents** for Assist, with a chat model of GoModel, your instructions and AI
   tools to control Home Assistant
 - **AI tasks** that generate data with a chat model of GoModel, also in a structure and from
-  images and PDFs, images with an image model, and evaluations of typed questions with a
+  images and PDFs, images with an image model (also from attached images), and evaluations of typed questions with a
   decision model
 - **Speech to text** for Assist, with a transcription model of GoModel and, if you like, a prompt
   and keywords
