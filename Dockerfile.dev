@@ -1,6 +1,6 @@
 # The devcontainer of gomodel-homeassistant (.devcontainer/devcontainer.json): Python 3.14, uv, gh,
 # Claude Code.
-FROM ghcr.io/astral-sh/uv:0.11.33 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.17 AS uv
 
 FROM mcr.microsoft.com/devcontainers/python:3-3.14
 
