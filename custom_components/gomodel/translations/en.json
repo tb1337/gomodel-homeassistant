@@ -256,7 +256,7 @@
       "message": "The model's answer to {question} does not fit the questions."
     },
     "unsupported_file_type": {
-      "message": "The file {file_path} is no image or PDF."
+      "message": "The task does not take the file {file_path}: see the documentation for the types of files it takes."
     },
     "unsupported_schema_reference": {
       "message": "The structure refers to {reference}, which can only point within it."
