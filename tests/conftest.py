@@ -234,8 +234,12 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture(autouse=True)
-async def setup_homeassistant(hass: HomeAssistant) -> None:
-    """Set up what the integration's dependency conversation needs: Home Assistant's core."""
+async def setup_homeassistant(hass: HomeAssistant, tmp_path: Path) -> None:
+    """Set up Home Assistant's core, which conversation needs, with media in the test's directory.
+
+    AI tasks save generated images to the first media directory.
+    """
+    hass.config.media_dirs = {"local": str(tmp_path / "media")}
     assert await async_setup_component(hass, "homeassistant", {})
 
 
