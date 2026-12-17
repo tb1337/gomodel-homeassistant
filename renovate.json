@@ -11,7 +11,9 @@
   "prConcurrentLimit": 5,
   "minimumReleaseAge": "10 days",
   "osvVulnerabilityAlerts": true,
-  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
+  "dependencyDashboard": {
+    "osvVulnerabilitySummary": "unresolved"
+  },
   "labels": [
     "dependencies"
   ],
@@ -20,21 +22,92 @@
   },
   "packageRules": [
     {
-      "description": "Development dependencies: the dev group of pyproject.toml",
+      "description": "Development dependencies: the dev group of pyproject.toml; its own branch prefix keeps every branch to one label (a package in files of two labels gets two pull requests)",
       "matchDepTypes": [
         "dependency-groups"
       ],
       "labels": [
         "dev-deps"
-      ]
+      ],
+      "additionalBranchPrefix": "dev-"
     },
     {
-      "description": "Home Assistant: the release the tests run against and the image of hassfest, together and without the wait of the other updates",
+      "description": "The devcontainer: its Dockerfile with Claude Code and uv, and the hooks of prek; its own branch prefix keeps every branch to one label",
+      "matchFileNames": [
+        ".devcontainer/**",
+        "Dockerfile.dev",
+        ".pre-commit-config.yaml"
+      ],
+      "labels": [
+        "dev-deps"
+      ],
+      "additionalBranchPrefix": "dev-"
+    },
+    {
+      "description": "The actions of the workflows, pinned to their commits; its own branch prefix keeps every branch to one label",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "labels": [
+        "ci"
+      ],
+      "additionalBranchPrefix": "ci-"
+    },
+    {
+      "description": "Collective PR: every non-major update of the development dependencies, the devcontainer included; majors come one by one",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "matchDepTypes": [
+        "dependency-groups"
+      ],
+      "groupName": "development dependencies",
+      "groupSlug": "development"
+    },
+    {
+      "description": "Collective PR: the devcontainer goes with the development dependencies",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "matchFileNames": [
+        ".devcontainer/**",
+        "Dockerfile.dev",
+        ".pre-commit-config.yaml"
+      ],
+      "groupName": "development dependencies",
+      "groupSlug": "development"
+    },
+    {
+      "description": "Collective PR: every non-major update of the actions",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions",
+      "groupSlug": "actions"
+    },
+    {
+      "description": "Home Assistant: the release the tests run against and the image of hassfest, together, in a pull request of their own and without the wait of the other updates (after the collective rules, so their group wins)",
       "matchPackageNames": [
         "pytest-homeassistant",
         "ghcr.io/home-assistant/hassfest"
       ],
       "groupName": "Home Assistant",
+      "groupSlug": "home-assistant",
       "minimumReleaseAge": null,
       "labels": [
         "dev-deps"
@@ -48,24 +121,16 @@
       "enabled": false
     },
     {
-      "description": "The devcontainer: its Dockerfile, the hooks of prek and Claude Code",
-      "matchFileNames": [
-        ".devcontainer/**",
-        "Dockerfile.dev",
-        ".pre-commit-config.yaml"
+      "description": "Python stays 3.14, as Home Assistant: no new minor or major of the interpreter, in .python-version or as the devcontainer's base image",
+      "matchPackageNames": [
+        "python",
+        "mcr.microsoft.com/devcontainers/python"
       ],
-      "labels": [
-        "dev-deps"
-      ]
-    },
-    {
-      "description": "The actions of the workflows, pinned to their commits",
-      "matchManagers": [
-        "github-actions"
+      "matchUpdateTypes": [
+        "major",
+        "minor"
       ],
-      "labels": [
-        "ci"
-      ]
+      "enabled": false
     }
   ],
   "lockFileMaintenance": {
