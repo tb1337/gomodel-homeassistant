@@ -27,8 +27,9 @@ if TYPE_CHECKING:
 
 PARALLEL_UPDATES = 0
 
-# The images a decision takes.
+# The images a decision takes, and those an image model edits.
 DECISION_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif"})
+EDIT_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 
 # The MIME types of the image formats GoModel's images come in, by their first bytes.
 IMAGE_SIGNATURES = {
@@ -89,21 +90,34 @@ class GoModelAITaskDataEntity(GoModelChatEntity, ai_task.AITaskEntity):
 
 
 class GoModelAITaskImageEntity(GoModelEntity, ai_task.AITaskEntity):
-    """Generate images with an image model of GoModel, from the instructions."""
+    """Generate images with an image model of GoModel, or edit the attached ones."""
 
     _attr_name = None
-    _attr_supported_features = ai_task.AITaskEntityFeature.GENERATE_IMAGE
+    _attr_supported_features = (
+        ai_task.AITaskEntityFeature.GENERATE_IMAGE | ai_task.AITaskEntityFeature.SUPPORT_ATTACHMENTS
+    )
 
     @override
     async def _async_generate_image(
         self, task: ai_task.GenImageTask, chat_log: conversation.ChatLog
     ) -> ai_task.GenImageTaskResult:
-        """Generate one image from the instructions."""
-        response = await self._request(
-            images(self.coordinator.client).generate(
-                model=self.model, prompt=task.instructions, n=1
+        """Generate one image from the instructions, or from the attached images."""
+        if task.attachments:
+            files = await self.hass.async_add_executor_job(_image_files, task.attachments)
+            response = await self._request(
+                images(self.coordinator.client).edit(
+                    model=self.model,
+                    image=files[0] if len(files) == 1 else files,
+                    prompt=task.instructions,
+                    n=1,
+                )
             )
-        )
+        else:
+            response = await self._request(
+                images(self.coordinator.client).generate(
+                    model=self.model, prompt=task.instructions, n=1
+                )
+            )
         image = response.data[0] if response.data else None
         if image is None or not image.b64_json:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_image")
@@ -249,25 +263,40 @@ def _images(attachments: list[conversation.Attachment]) -> list[DecisionInputPar
     """Read the attached images as parts of the decision's input; run in the executor."""
     parts: list[DecisionInputPartUnionParam] = []
     for attachment in attachments:
-        mime_type = attachment.mime_type.partition(";")[0].strip().lower()
-        if mime_type == "image/jpg":
-            mime_type = "image/jpeg"
-        if mime_type not in DECISION_IMAGE_TYPES:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="unsupported_file_type",
-                translation_placeholders={"file_path": str(attachment.path)},
-            )
-        try:
-            data = base64.b64encode(attachment.path.read_bytes()).decode()
-        except OSError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="file_not_found",
-                translation_placeholders={"file_path": str(attachment.path)},
-            ) from err
-        parts.append({"type": "input_image", "image_url": f"data:{mime_type};base64,{data}"})
+        mime_type, data = _read_image(attachment, DECISION_IMAGE_TYPES)
+        encoded = base64.b64encode(data).decode()
+        parts.append({"type": "input_image", "image_url": f"data:{mime_type};base64,{encoded}"})
     return parts
+
+
+def _image_files(attachments: list[conversation.Attachment]) -> list[tuple[str, bytes, str]]:
+    """Read the attached images as files to upload for an edit; run in the executor."""
+    files: list[tuple[str, bytes, str]] = []
+    for attachment in attachments:
+        mime_type, data = _read_image(attachment, EDIT_IMAGE_TYPES)
+        files.append((attachment.path.name, data, mime_type))
+    return files
+
+
+def _read_image(attachment: conversation.Attachment, types: frozenset[str]) -> tuple[str, bytes]:
+    """Return an attached image's MIME type and bytes; refuse other files and missing ones."""
+    mime_type = attachment.mime_type.partition(";")[0].strip().lower()
+    if mime_type == "image/jpg":
+        mime_type = "image/jpeg"
+    if mime_type not in types:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="unsupported_file_type",
+            translation_placeholders={"file_path": str(attachment.path)},
+        )
+    try:
+        return mime_type, attachment.path.read_bytes()
+    except OSError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="file_not_found",
+            translation_placeholders={"file_path": str(attachment.path)},
+        ) from err
 
 
 def _mime_type(data: bytes, output_format: str | None) -> str:

@@ -256,7 +256,7 @@
       "message": "Die Antwort des Modells auf {question} passt nicht zu den Fragen."
     },
     "unsupported_file_type": {
-      "message": "Die Datei {file_path} ist kein Bild und kein PDF."
+      "message": "Die Aufgabe nimmt die Datei {file_path} nicht an: Welche Dateitypen sie nimmt, steht in der Dokumentation."
     },
     "unsupported_schema_reference": {
       "message": "Die Struktur verweist auf {reference}; ein Verweis kann nur in sie selbst zeigen."

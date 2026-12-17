@@ -111,6 +111,7 @@ class FakeGoModel:
             "/audio/transcriptions": lambda: httpx2.Response(200, json={"text": self.transcript}),
             "/audio/voices": self._voices,
             "/images/generations": lambda: httpx2.Response(200, json=self.image_reply),
+            "/images/edits": lambda: httpx2.Response(200, json=self.image_reply),
             "/decisions": lambda: httpx2.Response(200, json=self.decision_reply),
             "/audio/speech": lambda: httpx2.Response(
                 200, content=SPEECH, headers={"Content-Type": "audio/mpeg"}
