@@ -35,6 +35,9 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=tb1337&repository=gomodel-homeassistant&category=integration)
+
 > [!IMPORTANT]
 > GoModel is not in the Marketplace's catalog: searching the Marketplace does not find it. Add
 > this repository to your Marketplace as a custom repository first; the Marketplace asks you to
@@ -46,10 +49,13 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 3. Open **GoModel** in the list, select **Install** and restart Home Assistant.
 
 The Marketplace then offers new releases of the integration like those of any other.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
 Go to **Settings → Devices & services**, select **Add integration** and choose **GoModel**.
+
+[![Open your Home Assistant instance and start setting up GoModel.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=gomodel)
 
 | Parameter | Meaning |
 | --- | --- |

@@ -93,10 +93,22 @@ jobs:
           persist-credentials: false
       - run: docker run --rm -v "${GITHUB_WORKSPACE}:/github/workspace" "$HASSFEST_IMAGE"
 
+  # The Marketplace's own check of the repository (hacs.json, manifest, brand, releases,
+  # description, topics), which its catalog asks for without ignored checks. It leaves no comment
+  # on the pull request, as the workflow cannot write.
+  hacs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
+          comment: "false"
+
   # The one check the ruleset of main requires.
   passed:
     name: CI passed
-    needs: [lint, typing, tests, tests-minimum, hassfest]
+    needs: [lint, typing, tests, tests-minimum, hassfest, hacs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
