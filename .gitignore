@@ -13,6 +13,8 @@ dist/
 venv/
 
 # Tests and coverage
+# Home Assistant's configuration directory in the tests (pytest-homeassistant's default)
+tests/testing_config/
 .coverage
 .coverage.*
 coverage.xml
