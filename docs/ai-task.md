@@ -13,9 +13,10 @@ one is a subentry of the entry, with a device and an entity of its own.
 
 | Parameter | Meaning |
 | --- | --- |
+| **Name** | The name of its device and entity, `GoModel AI Task` unless you type another |
 | **Model** | A chat model of GoModel. The list shows the models whose metadata in GoModel names the mode `chat` or `responses`, and the models without a mode. For attachments, pick a model that reads images or PDFs |
 
-The entity is named after the model, such as `ai_task.example_provider_example_chat`; pick it as
+The entity is named after the subentry, such as `ai_task.gomodel_ai_task`; pick it as
 the default for generating data under **Settings → System → General → AI suggestions** if you
 like.
 
@@ -29,7 +30,7 @@ marks optional comes back as `null` when the model has nothing for it.
 ```yaml
 action: ai_task.generate_data
 data:
-  entity_id: ai_task.example_provider_example_chat
+  entity_id: ai_task.gomodel_ai_task
   task_name: Front door
   instructions: Is there a parcel at the front door?
   structure:
@@ -59,8 +60,8 @@ PDF, when the answer to a structure is no JSON, or when GoModel returns no image
 An image generation entity generates images with an image model of GoModel, through **AI Task:
 Generate image** (`ai_task.generate_image`). Add it with **Add image generation** on the entry;
 its **Model** list shows the models whose metadata in GoModel names the mode
-`image_generation`, and the models without a mode. It is named after the model, such as
-`ai_task.example_provider_example_image`.
+`image_generation`, and the models without a mode. Its name is `GoModel Image` unless you type
+another, so the entity is `ai_task.gomodel_image`.
 
 The task's instructions go as the prompt to GoModel's `POST /v1/images/generations`, for one
 image. Home Assistant keeps the image in its media and returns where to find it, with the
@@ -69,7 +70,7 @@ format, the size and the prompt the model used where GoModel names them.
 ```yaml
 action: ai_task.generate_image
 data:
-  entity_id: ai_task.example_provider_example_image
+  entity_id: ai_task.gomodel_image
   task_name: Postcard
   instructions: A watercolor of a lighthouse at dawn.
 response_variable: image
@@ -83,7 +84,7 @@ a model that cannot in its error.
 ```yaml
 action: ai_task.generate_image
 data:
-  entity_id: ai_task.example_provider_example_image
+  entity_id: ai_task.gomodel_image
   task_name: Snow
   instructions: The same garden, covered in snow.
   attachments:
@@ -97,9 +98,11 @@ response_variable: image
 An evaluation entity answers typed questions about a state and images with a decision model of
 GoModel, through **AI Task: Evaluate** (`ai_task.evaluate`): the probability of yes, a choice
 among named options, or a score on ordered levels, each with its probabilities. Add it with
-**Add evaluation** on the entry; its **Model** list shows every model GoModel lists, and you can
-type one that is missing. It is named after the model, such as
-`ai_task.example_provider_example_decision`.
+**Add evaluation** on the entry; its **Model** list shows the models whose id or name GoModel
+lists marks them as decision models (`jev`, `kev`, `luna` or `decision` in it, such as TypeSafe's
+Jev and Kev or OpenAI's `gpt-6-luna`), and you can type one that is missing. Where GoModel has no
+provider of decisions, the flow stops and says so. Its name is `GoModel Evaluation` unless you
+type another, so the entity is `ai_task.gomodel_evaluation`.
 
 GoModel answers through `POST /v1/decisions` only with a provider of the type `openai`, `jev`,
 `openrouter` or `azure` configured, and only with a model one of them serves for decisions.
@@ -111,7 +114,7 @@ Which providers take images is up to GoModel: OpenRouter's decision models read 
 ```yaml
 action: ai_task.evaluate
 data:
-  entity_id: ai_task.example_provider_example_decision
+  entity_id: ai_task.gomodel_evaluation
   task_name: Living room
   state: "{{ states.light | selectattr('state', 'eq', 'on') | map(attribute='name') | list }}"
   questions:

@@ -61,9 +61,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Model"
           },
           "data_description": {
+            "name": "The name of the device and its entity.",
             "model": "A chat model of GoModel that generates data, also from images and PDFs and in a structure. The list shows the models with the mode chat or responses, and those without a mode."
           },
           "description": "Pick the model that answers AI tasks."
@@ -76,6 +78,7 @@
         "entry_not_loaded": "The GoModel entry is not loaded. Load it first.",
         "invalid_auth": "GoModel does not accept the API key.",
         "unknown": "Unexpected error.",
+        "no_decisions": "GoModel answers no decisions: it needs a provider of the type openai, jev, openrouter or azure.",
         "reconfigure_successful": "The evaluation is changed."
       },
       "entry_type": "AI task evaluation",
@@ -86,10 +89,12 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Model"
           },
           "data_description": {
-            "model": "A decision model of GoModel, served by a provider of the type openai, jev, openrouter or azure. The list shows every model; type one that is missing."
+            "name": "The name of the device and its entity.",
+            "model": "A decision model of GoModel, served by a provider of the type openai, jev, openrouter or azure. The list shows the models known as decision models by their name, such as Jev, Kev or gpt-6-luna; type one that is missing."
           },
           "description": "Pick the model that answers evaluation questions with probabilities."
         }
@@ -111,9 +116,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Model"
           },
           "data_description": {
+            "name": "The name of the device and its entity.",
             "model": "An image model of GoModel. The list shows the models with the mode image_generation, and those without a mode."
           },
           "description": "Pick the model that generates images."
@@ -136,11 +143,13 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "llm_hass_api": "AI tools",
             "model": "Model",
             "prompt": "Instructions"
           },
           "data_description": {
+            "name": "The name of the device and its entity.",
             "llm_hass_api": "What the agent may use and control in Home Assistant.",
             "model": "A chat model of GoModel. The list shows the models with the mode chat or responses, and those without a mode.",
             "prompt": "How the agent answers. This can be a template."
@@ -165,12 +174,14 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "custom_prompt_keywords": "Own prompt and keywords",
             "keywords": "Keywords",
             "model": "Model",
             "prompt": "Prompt"
           },
           "data_description": {
+            "name": "The name of the device and its entity.",
             "custom_prompt_keywords": "Send a prompt and keywords with each recording.",
             "keywords": "Words the model should recognize, separated by commas, such as names. This can be a template.",
             "model": "A transcription model of GoModel. The list shows the models with the mode audio_transcription, and those without a mode.",
@@ -196,9 +207,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Model"
           },
           "data_description": {
+            "name": "The name of the device and its entity.",
             "model": "A speech model of GoModel. The list shows the models with the mode audio_speech, and those without a mode."
           },
           "description": "Pick the model that speaks the text."

@@ -61,9 +61,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Modell"
           },
           "data_description": {
+            "name": "Der Name des Geräts und seiner Entität.",
             "model": "Ein Chat-Modell von GoModel, das Daten erzeugt, auch aus Bildern und PDFs und in einer Struktur. Die Liste zeigt die Modelle mit dem Modus chat oder responses und die ohne Modus."
           },
           "description": "Das Modell wählen, das KI-Aufgaben beantwortet."
@@ -76,6 +78,7 @@
         "entry_not_loaded": "Der Eintrag von GoModel ist nicht geladen. Zuerst laden.",
         "invalid_auth": "GoModel akzeptiert den API-Schlüssel nicht.",
         "unknown": "Unerwarteter Fehler.",
+        "no_decisions": "GoModel beantwortet keine Entscheidungen: Dafür braucht es einen Provider vom Typ openai, jev, openrouter oder azure.",
         "reconfigure_successful": "Die Bewertung ist geändert."
       },
       "entry_type": "KI-Bewertung",
@@ -86,10 +89,12 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Modell"
           },
           "data_description": {
-            "model": "Ein Entscheidungsmodell von GoModel, bedient von einem Provider vom Typ openai, jev, openrouter oder azure. Die Liste zeigt alle Modelle; ein fehlendes eintragen."
+            "name": "Der Name des Geräts und seiner Entität.",
+            "model": "Ein Entscheidungsmodell von GoModel, bedient von einem Provider vom Typ openai, jev, openrouter oder azure. Die Liste zeigt die Modelle, die am Namen als Entscheidungsmodell erkennbar sind, etwa Jev, Kev oder gpt-6-luna; ein fehlendes eintragen."
           },
           "description": "Das Modell wählen, das Bewertungsfragen mit Wahrscheinlichkeiten beantwortet."
         }
@@ -111,9 +116,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Modell"
           },
           "data_description": {
+            "name": "Der Name des Geräts und seiner Entität.",
             "model": "Ein Bildmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus image_generation und die ohne Modus."
           },
           "description": "Das Modell wählen, das Bilder erzeugt."
@@ -136,11 +143,13 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "llm_hass_api": "KI-Werkzeuge",
             "model": "Modell",
             "prompt": "Anweisungen"
           },
           "data_description": {
+            "name": "Der Name des Geräts und seiner Entität.",
             "llm_hass_api": "Was der Agent in Home Assistant nutzen und steuern darf.",
             "model": "Ein Chat-Modell von GoModel. Die Liste zeigt die Modelle mit dem Modus chat oder responses und die ohne Modus.",
             "prompt": "Wie der Agent antwortet. Das kann ein Template sein."
@@ -165,12 +174,14 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "custom_prompt_keywords": "Eigener Prompt und Schlüsselwörter",
             "keywords": "Schlüsselwörter",
             "model": "Modell",
             "prompt": "Prompt"
           },
           "data_description": {
+            "name": "Der Name des Geräts und seiner Entität.",
             "custom_prompt_keywords": "Mit jeder Aufnahme einen Prompt und Schlüsselwörter senden.",
             "keywords": "Wörter, die das Modell erkennen soll, durch Kommas getrennt, etwa Namen. Das kann ein Template sein.",
             "model": "Ein Transkriptionsmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus audio_transcription und die ohne Modus.",
@@ -196,9 +207,11 @@
       "step": {
         "init": {
           "data": {
+            "name": "Name",
             "model": "Modell"
           },
           "data_description": {
+            "name": "Der Name des Geräts und seiner Entität.",
             "model": "Ein Sprachmodell von GoModel. Die Liste zeigt die Modelle mit dem Modus audio_speech und die ohne Modus."
           },
           "description": "Das Modell wählen, das den Text spricht."
