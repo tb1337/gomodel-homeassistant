@@ -1,7 +1,8 @@
 """Every action the workflows use is pinned to a commit.
 
 Run with `python3 -m unittest discover -s .github/scripts`. An action stands with its commit
-and its version in a comment beside it (`@<sha> # v6.1.0`), an image with its tag and digest,
+and its version in a comment beside it (`@<sha> # v6.1.0`, or `# 22.5.0` where the tags have no
+`v`), an image with its tag and digest,
 and no checkout leaves the token in the working tree.
 """
 
@@ -12,7 +13,7 @@ from pathlib import Path
 WORKFLOWS = Path(__file__).resolve().parents[1] / "workflows"
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$")
 PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")
-VERSION = re.compile(r"\s+#\s*v\d+(?:\.\d+){0,2}\s*")
+VERSION = re.compile(r"\s+#\s*v?\d+(?:\.\d+){0,2}\s*")
 IMAGE = re.compile(r"^\s*(?:[A-Z_]*IMAGE|image|container):\s*(\S+)\s*(?:#.*)?$")
 PINNED_IMAGE = re.compile(r"[^@:\s]+(?::\d+)?[^@\s]*:[^@\s]+@sha256:[0-9a-f]{64}")
 CHECKOUT = re.compile(r"^(\s*)(-\s+)?uses:\s*actions/checkout@")
@@ -128,6 +129,7 @@ class PinnedActionsTest(unittest.TestCase):
         for line, pinned in [
             (f"      - uses: actions/checkout@{sha} # v6.1.0", True),
             (f"        uses: actions/cache/save@{sha} # v5", True),
+            (f"      - uses: hacs/action@{sha} # 22.5.0", True),
             ("      - uses: actions/checkout@v6", False),
             ("      - uses: actions/checkout@v6.1.0 # v6.1.0", False),
             (f"      - uses: actions/checkout@{sha}", False),
