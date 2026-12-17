@@ -109,6 +109,12 @@ release, which the Marketplace downloads (`hacs.json`: `zip_release`).
 The integration is not in the Marketplace's catalog (`hacs/default`), and CI runs no
 `hacs/action`; users add the repository themselves.
 
+Renovate collects its updates (`renovate.json`): every non-major update of the development
+dependencies (the dev group, the devcontainer, the hooks of prek) in one pull request, every
+non-major update of the actions in another; majors come one by one, Home Assistant (the pin of
+`pytest-homeassistant` and the image of hassfest) in a pull request of its own, the lock file
+once a month. Python stays 3.14, as Home Assistant: Renovate proposes no newer interpreter.
+
 Every action in a workflow is pinned to its commit with the version in a comment
 (`uses: actions/checkout@<sha> # v7.0.1`, which Renovate updates); a test in `.github/scripts`
 fails on a tag.
