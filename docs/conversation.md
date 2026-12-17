@@ -24,7 +24,8 @@ Then pick the agent in **Settings → Voice assistants** for an assistant.
 ## How it answers
 
 The agent sends the conversation to GoModel's `POST /v1/chat/completions`, with the instructions
-and the AI tools as functions. When the model calls a tool, the agent runs it and sends the
+and the AI tools as functions, and takes the answer as a stream: Assist shows the text, and
+starts to speak it, while the model is still writing. When the model calls a tool, the agent runs it and sends the
 result back, for at most 10 rounds of tool calls per answer. GoModel's own features, such as
 virtual models, failover, budgets and the request log, apply as for any other client; the
 conversation's id is sent as `user`.
@@ -33,7 +34,7 @@ conversation's id is sent as `user`.
 
 - GoModel refuses the request, such as for a model the key may not use: the answer is an error
   with GoModel's message, and the agent stays available.
-- GoModel does not answer: the answer is an error, and the agent is unavailable until GoModel
+- GoModel does not answer, or the stream breaks off: the answer is an error, and the agent is unavailable until GoModel
   answers again. The integration asks every minute meanwhile.
 - GoModel refuses the key: the answer is an error, and Home Assistant asks for a new key
   ([Setup](setup.md#a-new-key)).
