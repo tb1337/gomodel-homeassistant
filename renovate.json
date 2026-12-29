@@ -115,6 +115,14 @@
       ]
     },
     {
+      "description": "uv: its image on ghcr.io names no release dates, which the wait of the updates needs; PyPI has them for the same versions",
+      "matchPackageNames": [
+        "ghcr.io/astral-sh/uv"
+      ],
+      "overrideDatasource": "pypi",
+      "overridePackageName": "uv"
+    },
+    {
       "description": "openai: the openai of the minimum Home Assistant, raised by hand with it",
       "matchPackageNames": [
         "openai"
