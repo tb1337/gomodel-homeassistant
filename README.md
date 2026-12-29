@@ -2,7 +2,7 @@
 
 # GoModel for Home Assistant
 
-[![Marketplace: custom repository](https://img.shields.io/badge/Marketplace-custom%20repository-41BDF5.svg)](#installation)
+[![Marketplace: integration](https://img.shields.io/badge/Marketplace-integration-41BDF5.svg)](#installation)
 [![Release](https://img.shields.io/github/v/release/tb1337/gomodel-homeassistant)](https://github.com/tb1337/gomodel-homeassistant/releases)
 [![Quality scale: Platinum](https://img.shields.io/badge/quality%20scale-platinum-E5E4E2.svg)](https://developers.home-assistant.io/docs/core/integration-quality-scale/)
 [![License: MIT](https://img.shields.io/github/license/tb1337/gomodel-homeassistant)](LICENSE)
@@ -38,15 +38,8 @@ GoModel's API with the [openai](https://github.com/openai/openai-python) client.
 <!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=tb1337&repository=gomodel-homeassistant&category=integration)
 
-> [!IMPORTANT]
-> GoModel is not in the Marketplace's catalog: searching the Marketplace does not find it. Add
-> this repository to your Marketplace as a custom repository first; the Marketplace asks you to
-> connect GitHub for that.
-
-1. In Home Assistant, go to **Settings → Marketplace** and select **Add from link**.
-2. Under **GitHub link**, enter `tb1337/gomodel-homeassistant`, select the type **Integration** if
-   asked, and select **Add**.
-3. Open **GoModel** in the list, select **Install** and restart Home Assistant.
+1. In Home Assistant, go to **Settings → Marketplace** and search for **GoModel**.
+2. Open it, select **Install** and restart Home Assistant.
 
 The Marketplace then offers new releases of the integration like those of any other.
 <!-- ha-marketplace:exclude-end -->

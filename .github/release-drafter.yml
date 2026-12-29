@@ -98,8 +98,6 @@ footer: |
 
   ## Install
 
-  Add `https://github.com/$OWNER/$REPOSITORY` as a custom repository of the type
-  Integration to the Marketplace of Home Assistant (2026.11 or later), then download GoModel
-  from it.
+  Search for GoModel in the Marketplace of Home Assistant (2026.11 or later) and install it.
 
   **Full changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
