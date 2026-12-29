@@ -106,8 +106,8 @@ release on GitHub runs `.github/workflows/release.yml`: it sets the version from
 `manifest.json`, packs `custom_components/gomodel` as `gomodel.zip` and attaches it to the
 release, which the Marketplace downloads (`hacs.json`: `zip_release`).
 
-The integration is not in the Marketplace's catalog (`hacs/default`), and CI runs no
-`hacs/action`; users add the repository themselves.
+The integration is not in the Marketplace's catalog (`hacs/default`); users add the repository
+themselves. CI runs the check the catalog asks for (`hacs/action`), without ignored checks.
 
 Renovate collects its updates (`renovate.json`): every non-major update of the development
 dependencies (the dev group, the devcontainer, the hooks of prek) in one pull request, every
