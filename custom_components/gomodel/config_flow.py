@@ -159,7 +159,9 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
             if url != entry.data[CONF_URL]:
                 self._async_abort_entries_match({CONF_URL: url})
             if not (errors := await self._check({**entry.data, CONF_URL: url})):
-                return self._update(entry, {CONF_URL: url})
+                # A title that still names the old host follows the address.
+                renamed = entry.title != _host(entry.data[CONF_URL])
+                return self._update(entry, {CONF_URL: url}, None if renamed else _host(url))
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(URL_SCHEMA, user_input or entry.data),
@@ -167,12 +169,16 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={**PLACEHOLDERS, "name": entry.title},
         )
 
-    def _update(self, entry: GoModelConfigEntry, updates: dict[str, Any]) -> ConfigFlowResult:
-        """Keep the changed data and reload the entry once."""
+    def _update(
+        self, entry: GoModelConfigEntry, updates: dict[str, Any], title: str | None = None
+    ) -> ConfigFlowResult:
+        """Keep the changed data, and a new title if there is one, and reload the entry once."""
         # The update listener reloads a loaded entry whose data changes; any other is reloaded
         # here.
         reload = updates.items() <= entry.data.items() or not entry.update_listeners
-        result = self.async_update_and_abort(entry, data_updates=updates)
+        result = self.async_update_and_abort(
+            entry, title=title or entry.title, data_updates=updates
+        )
         if reload:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return result
@@ -523,8 +529,8 @@ class TTSFlow(GoModelSubentryFlow):
 
 
 def _host(url: str) -> str:
-    """Name an entry by the host of its address."""
-    return urlsplit(url).netloc
+    """Name an entry by the host of its address, with its port and without credentials."""
+    return urlsplit(url).netloc.rpartition("@")[2]
 
 
 def _normalized(url: str) -> str:

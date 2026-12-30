@@ -18,6 +18,7 @@ from homeassistant.helpers import llm
 from homeassistant.helpers.selector import TextSelector
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.gomodel.config_flow import _host
 from custom_components.gomodel.const import DOMAIN
 
 from . import setup_integration
@@ -110,6 +111,20 @@ async def test_user_errors(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        (URL, HOST),
+        ("http://user:secret@gomodel.example.com:8080/v1", HOST),
+        ("https://gomodel.example.com/v1", "gomodel.example.com"),
+        ("http://[::1]:8080/v1", "[::1]:8080"),
+    ],
+)
+def test_host(url: str, host: str) -> None:
+    """An entry is named by host and port, never by credentials in its address."""
+    assert _host(url) == host
 
 
 @pytest.mark.usefixtures("gomodel", "mock_setup_entry")
@@ -753,7 +768,25 @@ async def test_reconfigure(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert config_entry.data == {CONF_URL: "http://gomodel.example.org/v1", CONF_API_KEY: API_KEY}
+    assert config_entry.title == "gomodel.example.org"
     assert str(config_entry.runtime_data.client.base_url) == "http://gomodel.example.org/v1/"
+
+
+@pytest.mark.usefixtures("gomodel")
+async def test_reconfigure_keeps_a_name(hass: HomeAssistant) -> None:
+    """An entry somebody renamed keeps its name with a new address."""
+    entry = MockConfigEntry(domain=DOMAIN, title="Gateway", data=ENTRY_DATA)
+    assert await setup_integration(hass, entry)
+    result = await entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "http://gomodel.example.org"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_URL] == "http://gomodel.example.org/v1"
+    assert entry.title == "Gateway"
 
 
 async def test_reconfigure_same_address(

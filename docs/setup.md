@@ -24,7 +24,8 @@ as you like.
 ## A new address
 
 **Reconfigure** on the entry changes the address. The key stays and has to work at the new address
-too; an address another entry has is refused.
+too; an address another entry has is refused. An entry still named after its old host is named
+after the new one; a name you gave it stays.
 
 ## When the integration asks GoModel
 

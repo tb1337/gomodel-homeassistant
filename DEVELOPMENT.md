@@ -72,7 +72,8 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
   plugins: the integration builds no pydantic models, and `enum_identity_compare` only the
   repository of the core has.
 - The config entry is `GoModelConfigEntry` everywhere; only `coordinator.py` names Home
-  Assistant's `ConfigEntry`. A new entry is titled by the host of its address.
+  Assistant's `ConfigEntry`. A new entry is titled by the host of its address, without
+  credentials; a new address retitles an entry that still has that title.
 - The coordinator asks for the models (`GET /v1/models`) at setup, then hourly while GoModel
   answers and every minute while it does not; Home Assistant refreshes a coordinator on its
   interval only while an entity listens to it. A refused key (401, 403) starts the
