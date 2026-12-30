@@ -2,13 +2,12 @@
 
 import json
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
 
 import pytest
 from homeassistant.components import ai_task, media_source
 from homeassistant.exceptions import HomeAssistantError
 
-from . import setup_integration
+from . import resolving, setup_integration
 from .const import DECISION_MODEL
 
 if TYPE_CHECKING:
@@ -76,11 +75,9 @@ async def _evaluate(
     )
 
 
-async def test_entity(
-    hass: HomeAssistant, gomodel: FakeGoModel, evaluate_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_entity(hass: HomeAssistant, evaluate_entry: MockConfigEntry) -> None:
     """The entity evaluates and takes attachments."""
-    assert gomodel
     assert await setup_integration(hass, evaluate_entry)
 
     state = hass.states.get(ENTITY)
@@ -161,7 +158,7 @@ async def test_images(
     snapshot.write_bytes(b"jpeg")
     media = media_source.PlayMedia(url="/snapshot.jpg", mime_type="image/jpg", path=snapshot)
 
-    with patch("homeassistant.components.media_source.async_resolve_media", return_value=media):
+    with resolving(media):
         await _evaluate(
             hass,
             state,
@@ -200,7 +197,7 @@ async def test_image_refused(
     media = media_source.PlayMedia(url=f"/{name}", mime_type=mime_type, path=tmp_path / name)
 
     with (
-        patch("homeassistant.components.media_source.async_resolve_media", return_value=media),
+        resolving(media),
         pytest.raises(HomeAssistantError) as raised,
     ):
         await _evaluate(hass, attachments=[{"media_content_id": f"media-source://x/{name}"}])

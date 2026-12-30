@@ -1,7 +1,6 @@
 """AI tasks that generate images through GoModel's image generation."""
 
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
 
 import pytest
 from homeassistant.components import ai_task, media_source
@@ -9,7 +8,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.gomodel.ai_task import _mime_type, _size
 
-from . import setup_integration
+from . import resolving, setup_integration
 from .conftest import IMAGE
 from .const import IMAGE_MODEL
 
@@ -32,11 +31,9 @@ async def _generate(hass: HomeAssistant) -> dict[str, Any]:
     return result
 
 
-async def test_entity(
-    hass: HomeAssistant, gomodel: FakeGoModel, image_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_entity(hass: HomeAssistant, image_entry: MockConfigEntry) -> None:
     """The entity generates images, also from attachments."""
-    assert gomodel
     assert await setup_integration(hass, image_entry)
 
     state = hass.states.get(ENTITY)
@@ -146,10 +143,7 @@ async def test_edit(
     """An attached image goes to the edits with the instructions; the result is the same."""
     assert await setup_integration(hass, image_entry)
 
-    with patch(
-        "homeassistant.components.media_source.async_resolve_media",
-        return_value=_media(tmp_path, "cube.jpg", "image/jpg"),
-    ):
+    with resolving(_media(tmp_path, "cube.jpg", "image/jpg")):
         result = await _edit(hass, "cube.jpg")
 
     assert result["mime_type"] == "image/png"
@@ -167,12 +161,9 @@ async def test_edit_several(
     """Several attached images go together."""
     assert await setup_integration(hass, image_entry)
 
-    with patch(
-        "homeassistant.components.media_source.async_resolve_media",
-        side_effect=[
-            _media(tmp_path, "cube.png", "image/png"),
-            _media(tmp_path, "ball.webp", "image/webp"),
-        ],
+    with resolving(
+        _media(tmp_path, "cube.png", "image/png"),
+        _media(tmp_path, "ball.webp", "image/webp"),
     ):
         await _edit(hass, "cube.png", "ball.webp")
 
@@ -190,10 +181,7 @@ async def test_edit_refused(
     assert await setup_integration(hass, image_entry)
 
     with (
-        patch(
-            "homeassistant.components.media_source.async_resolve_media",
-            return_value=_media(tmp_path, "cube.gif", "image/gif"),
-        ),
+        resolving(_media(tmp_path, "cube.gif", "image/gif")),
         pytest.raises(HomeAssistantError) as raised,
     ):
         await _edit(hass, "cube.gif")

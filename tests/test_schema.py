@@ -153,6 +153,34 @@ def test_reference_targets(target: dict[str, Any], reference: str, field_order: 
         validator({"value": None, "alias": None})
 
 
+@pytest.mark.parametrize("schema", [True, False])
+def test_boolean_schema(schema: JSONSchema) -> None:
+    """A schema that is a boolean stays as it is."""
+    adjusted = deepcopy(schema)
+
+    adjust_schema(adjusted)
+
+    assert adjusted is schema
+
+
+def test_boolean_alternative() -> None:
+    """A boolean among the alternatives of a schema stays as it is."""
+    schema: JSONSchema = {
+        "type": "object",
+        "properties": {"field": {"type": "string"}},
+        "anyOf": [True],
+    }
+
+    adjust_schema(schema)
+
+    assert schema == {
+        "type": "object",
+        "properties": {"field": {"type": ["string", "null"]}},
+        "anyOf": [True],
+        "required": ["field"],
+    }
+
+
 def test_recursive_reference_targets() -> None:
     """Copied targets retain chained and recursive references without name collisions."""
     schema = {

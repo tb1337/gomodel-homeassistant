@@ -2,12 +2,11 @@
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any
 
-import probatio
 import pytest
 from homeassistant.components import conversation
-from homeassistant.const import CONF_LLM_HASS_API, STATE_UNAVAILABLE
+from homeassistant.const import CONF_LLM_HASS_API, MATCH_ALL, STATE_UNAVAILABLE
 from homeassistant.core import Context
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -20,8 +19,8 @@ from custom_components.gomodel.const import (
     UPDATE_INTERVAL_DISCONNECTED,
 )
 
-from . import setup_integration
-from .conftest import LOST, chat_reply, subentry_id
+from . import reauth_started, setup_integration
+from .conftest import LOST, TEST_API, EchoAPI, EchoTool, chat_reply, subentry_id, tool_call
 from .const import CHAT_MODEL, HOST
 
 if TYPE_CHECKING:
@@ -32,43 +31,17 @@ if TYPE_CHECKING:
     from .conftest import FakeGoModel
 
 AGENT = "conversation.example_provider_example_chat"
-TEST_API = "gomodel_test_api"
-
-
-class EchoTool(llm.Tool):
-    """A tool that returns what it was given."""
-
-    name = "echo"
-    description = "Return the text."
-    parameters = probatio.Schema({probatio.Required("text"): str})
-
-    @override
-    async def async_call(
-        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
-    ) -> llm.ToolResult:
-        return llm.ToolResult(data={"echo": tool_input.tool_args.get("text", "")})
-
-
-class EchoAPI(llm.API):
-    """An API with the echo tool."""
-
-    @override
-    async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
-        return llm.APIInstance(
-            api=self, api_prompt="Use the echo tool.", llm_context=llm_context, tools=[EchoTool()]
-        )
-
-
-def _tool_call(arguments: str, call_id: str = "call-1") -> dict[str, Any]:
-    return {
-        "id": call_id,
-        "type": "function",
-        "function": {"name": "echo", "arguments": arguments},
-    }
 
 
 async def _converse(hass: HomeAssistant, text: str = "Hello") -> conversation.ConversationResult:
     return await conversation.async_converse(hass, text, None, Context(), agent_id=AGENT)
+
+
+def _error(result: conversation.ConversationResult) -> str:
+    """Return the error an answer ends with."""
+    assert result.response.response_type is intent.IntentResponseType.ERROR
+    speech: str = result.response.speech["plain"]["speech"]
+    return speech
 
 
 @pytest.fixture
@@ -78,15 +51,14 @@ def with_tools(hass: HomeAssistant, conversation_data: dict[str, Any]) -> None:
     conversation_data[CONF_LLM_HASS_API] = [TEST_API]
 
 
+@pytest.mark.usefixtures("gomodel")
 async def test_agent_and_device(
     hass: HomeAssistant,
-    gomodel: FakeGoModel,
     conversation_entry: MockConfigEntry,
     entity_registry: er.EntityRegistry,
     device_registry: dr.DeviceRegistry,
 ) -> None:
     """The subentry is a service device named after its model, with one agent."""
-    assert gomodel
     assert await setup_integration(hass, conversation_entry)
 
     entity = entity_registry.async_get(AGENT)
@@ -101,6 +73,7 @@ async def test_agent_and_device(
     state = hass.states.get(AGENT)
     assert state is not None
     assert state.attributes["supported_features"] == 0
+    assert conversation.async_get_conversation_languages(hass, AGENT) == MATCH_ALL
 
 
 async def test_answer(
@@ -124,13 +97,13 @@ async def test_answer(
 
 
 @pytest.mark.usefixtures("with_tools")
-async def test_tool_call(
+async def testtool_call(
     hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
 ) -> None:
     """A tool the model calls runs, and its result goes back to the model."""
     assert await setup_integration(hass, conversation_entry)
     gomodel.chat_replies.extend(
-        [chat_reply(tool_calls=[_tool_call('{"text": "ping"}')]), chat_reply("It said ping.")]
+        [chat_reply(tool_calls=[tool_call('{"text": "ping"}')]), chat_reply("It said ping.")]
     )
 
     result = await _converse(hass)
@@ -168,6 +141,25 @@ async def test_tool_call(
 
 
 @pytest.mark.usefixtures("with_tools")
+async def test_tool_without_description(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    conversation_entry: MockConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tool without a description is offered without one."""
+    monkeypatch.setattr(EchoTool, "description", None)
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.chat_replies.append(chat_reply("Hi there."))
+
+    await _converse(hass)
+
+    (body,) = gomodel.bodies("/chat/completions")
+    (tool,) = body["tools"]
+    assert tool["function"].keys() == {"name", "parameters"}
+
+
+@pytest.mark.usefixtures("with_tools")
 async def test_tool_rounds_end(
     hass: HomeAssistant,
     gomodel: FakeGoModel,
@@ -177,7 +169,7 @@ async def test_tool_rounds_end(
     """A model that keeps calling tools is stopped after the last round."""
     assert await setup_integration(hass, conversation_entry)
     gomodel.chat_replies.extend(
-        chat_reply(tool_calls=[_tool_call('{"text": "again"}', f"call-{round_}")])
+        chat_reply(tool_calls=[tool_call('{"text": "again"}', f"call-{round_}")])
         for round_ in range(MAX_TOOL_ITERATIONS)
     )
 
@@ -193,11 +185,11 @@ async def test_tool_arguments_no_json(
 ) -> None:
     """Arguments of a tool call that are no JSON end the answer with an error."""
     assert await setup_integration(hass, conversation_entry)
-    gomodel.chat_replies.append(chat_reply(tool_calls=[_tool_call("{not json")]))
+    gomodel.chat_replies.append(chat_reply(tool_calls=[tool_call("{not json")]))
 
     result = await _converse(hass)
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "The model called a tool with arguments that are no JSON"
 
 
 async def test_unknown_api(
@@ -212,7 +204,7 @@ async def test_unknown_api(
 
     result = await _converse(hass)
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "Error preparing LLM API"
     assert gomodel.bodies("/chat/completions") == []
 
 
@@ -225,7 +217,7 @@ async def test_no_choices(
 
     result = await _converse(hass)
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "GoModel returned no answer"
 
 
 async def test_refused_request(
@@ -237,7 +229,7 @@ async def test_refused_request(
 
     result = await _converse(hass)
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result).startswith("GoModel could not answer: Error code: 400")
     state = hass.states.get(AGENT)
     assert state is not None
     assert state.state != STATE_UNAVAILABLE
@@ -259,7 +251,7 @@ async def test_unreachable_until_back(
     result = await _converse(hass)
     await hass.async_block_till_done()
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "Failed to connect to GoModel"
     assert len(gomodel.sent("/chat/completions")) > 1
     state = hass.states.get(AGENT)
     assert state is not None
@@ -311,11 +303,8 @@ async def test_refused_key(
     result = await _converse(hass)
     await hass.async_block_till_done()
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
-    assert any(
-        flow["context"]["source"] == "reauth"
-        for flow in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
-    )
+    assert _error(result) == "GoModel does not accept the API key"
+    assert reauth_started(hass)
 
 
 def _chunk(delta: dict[str, Any] | None = None, finish_reason: str | None = None) -> dict[str, Any]:
@@ -392,7 +381,7 @@ async def test_no_chunks(
 
     result = await _converse(hass)
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "GoModel returned no answer"
 
 
 async def test_lost_midway(
@@ -405,7 +394,7 @@ async def test_lost_midway(
     result = await _converse(hass)
     await hass.async_block_till_done()
 
-    assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert _error(result) == "Failed to connect to GoModel"
     state = hass.states.get(AGENT)
     assert state is not None
     assert state.state == STATE_UNAVAILABLE

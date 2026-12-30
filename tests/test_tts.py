@@ -27,11 +27,9 @@ def _entity(hass: HomeAssistant) -> tts.TextToSpeechEntity:
     return entity
 
 
-async def test_entity(
-    hass: HomeAssistant, gomodel: FakeGoModel, tts_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_entity(hass: HomeAssistant, tts_entry: MockConfigEntry) -> None:
     """The entity is named after its model, offers the model's voices and defaults to its own."""
-    assert gomodel
     assert await setup_integration(hass, tts_entry)
 
     entity = _entity(hass)
