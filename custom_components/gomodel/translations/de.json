@@ -199,6 +199,9 @@
         "unknown": "Unerwarteter Fehler.",
         "reconfigure_successful": "Die Text-zu-Sprache-Entität ist geändert."
       },
+      "error": {
+        "voice_required": "Eine Stimme wählen oder eintragen."
+      },
       "entry_type": "Text zu Sprache",
       "initiate_flow": {
         "reconfigure": "Text zu Sprache ändern",

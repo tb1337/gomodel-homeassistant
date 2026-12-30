@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.field_visibility import FieldCondition
     from openai import AsyncOpenAI
 
-    from .client import GoModelModel
+    from .client import GoModelModel, GoModelVoice
     from .coordinator import GoModelConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -443,9 +443,10 @@ class TTSFlow(GoModelSubentryFlow):
     default_name = "GoModel TTS"
 
     def __init__(self) -> None:
-        """Start without the model, which the first step asks for."""
+        """Start without the model, which the first step asks for, and without its voices."""
         super().__init__()
         self.data: dict[str, Any] = {}
+        self.voices: list[GoModelVoice] = []
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add a text-to-speech entity."""
@@ -476,17 +477,21 @@ class TTSFlow(GoModelSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Ask for a voice of the model; type one where GoModel lists none."""
-        if user_input is not None:
-            return self._save({**self.data, CONF_VOICE: user_input[CONF_VOICE].strip()})
-        try:
-            voices = await list_voices(self._client, self.data[CONF_MODEL])
-        except BadRequestError:
-            # The model's provider lists no voices.
-            voices = []
-        except OpenAIError as err:
-            return self.async_abort(reason=connect_error(err))
+        errors: dict[str, str] = {}
+        if user_input is None:
+            try:
+                self.voices = await list_voices(self._client, self.data[CONF_MODEL])
+            except BadRequestError:
+                # The model's provider lists no voices.
+                self.voices = []
+            except OpenAIError as err:
+                return self.async_abort(reason=connect_error(err))
+        elif voice := user_input[CONF_VOICE].strip():
+            return self._save({**self.data, CONF_VOICE: voice})
+        else:
+            errors[CONF_VOICE] = "voice_required"
         selector: SelectSelector | TextSelector = TextSelector()
-        if voices:
+        if self.voices:
             selector = SelectSelector(
                 SelectSelectorConfig(
                     options=[
@@ -496,7 +501,7 @@ class TTSFlow(GoModelSubentryFlow):
                             if voice.name == voice.id
                             else f"{voice.name} ({voice.id})",
                         )
-                        for voice in voices
+                        for voice in self.voices
                     ],
                     custom_value=True,
                     mode=SelectSelectorMode.DROPDOWN,
@@ -512,6 +517,7 @@ class TTSFlow(GoModelSubentryFlow):
             data_schema=self.add_suggested_values_to_schema(
                 probatio.Schema({probatio.Required(CONF_VOICE): selector}), suggested
             ),
+            errors=errors,
             description_placeholders={"model": self.data[CONF_MODEL]},
         )
 

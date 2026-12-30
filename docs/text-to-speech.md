@@ -14,7 +14,8 @@ speech**. Each one is a subentry of the entry, with a device and an entity of it
 2. **Voice**: the voice it speaks with unless Assist or an action picks another. The list shows
    the voices GoModel lists for the model (`GET /v1/audio/voices?model=`); type the id of
    another one if you like. Where GoModel lists no voices for the model's provider, such as for
-   a hosted OpenAI-compatible API, type the id of a voice the provider knows.
+   a hosted OpenAI-compatible API, type the id of a voice the provider knows. The voice cannot
+   stay empty.
 
 The entity is named after the subentry, such as `tts.gomodel_tts`. **Reconfigure** changes the
 model and the voice and keeps its name.

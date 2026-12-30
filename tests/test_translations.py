@@ -66,17 +66,37 @@ def _returned(name: str) -> set[str]:
     )
 
 
+def _classes(tree: ast.Module, flow: type) -> Iterator[ast.ClassDef]:
+    """Return the classes of the config flow's module a subentry's flow is made of."""
+    classes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
+    return (classes[base.__name__] for base in flow.__mro__ if base.__name__ in classes)
+
+
 def _fetch_aborts(tree: ast.Module, flow: type) -> set[str]:
     """Return the reasons a subentry's flow stops with as it fetches the models."""
-    classes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
     return _constants(
         node.value
-        for base in flow.__mro__
-        if base.__name__ in classes
-        for function in classes[base.__name__].body
+        for class_ in _classes(tree, flow)
+        for function in class_.body
         if isinstance(function, ast.AsyncFunctionDef) and function.name == "_fetch_models"
         for node in ast.walk(function)
         if isinstance(node, ast.Return) and node.value is not None
+    )
+
+
+def _field_errors(tree: ast.Module, flow: type) -> set[str]:
+    """Return the errors a subentry's flow shows at a field of a form."""
+    return _constants(
+        node.value
+        for class_ in _classes(tree, flow)
+        for node in ast.walk(class_)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Subscript)
+            and isinstance(target.value, ast.Name)
+            and target.value.id == "errors"
+            for target in node.targets
+        )
     )
 
 
@@ -195,6 +215,7 @@ def test_flows_have_their_texts(config_entry: MockConfigEntry, language: str) ->
         assert {"entry_type", "initiate_flow", "step", "abort"} <= flow.keys(), kind
         assert flow["initiate_flow"].keys() == {"user", "reconfigure"}, kind
         assert aborts <= flow["abort"].keys(), kind
+        assert _field_errors(tree, flows[kind]) == set(flow.get("error", {})), kind
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

@@ -504,6 +504,35 @@ async def test_tts_voice_typed(
     assert isinstance(result["data_schema"].schema["voice"], TextSelector)
 
 
+async def test_tts_voice_required(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """A voice of blanks is asked for again, without asking GoModel for the voices again."""
+    assert await setup_integration(hass, config_entry)
+    result = await _start_tts(hass, config_entry)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: SPEECH_MODEL}
+    )
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": "  "}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "voice"
+    assert result["errors"] == {"voice": "voice_required"}
+    assert result["data_schema"] is not None
+    assert len(result["data_schema"].schema["voice"].config["options"]) == 2
+    assert len(gomodel.sent("/audio/voices")) == 1
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": "voice-a"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_MODEL: SPEECH_MODEL, "voice": "voice-a"}
+
+
 @pytest.mark.parametrize(("status", "reason"), [(401, "invalid_auth"), (None, "cannot_connect")])
 async def test_tts_voices_fail(
     hass: HomeAssistant,

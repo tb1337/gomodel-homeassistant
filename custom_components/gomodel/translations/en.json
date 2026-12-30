@@ -199,6 +199,9 @@
         "unknown": "Unexpected error.",
         "reconfigure_successful": "The text-to-speech entity is changed."
       },
+      "error": {
+        "voice_required": "Pick a voice or type one."
+      },
       "entry_type": "Text to speech",
       "initiate_flow": {
         "reconfigure": "Reconfigure text to speech",
