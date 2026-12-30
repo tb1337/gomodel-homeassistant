@@ -39,5 +39,8 @@ logger:
     openai: debug
 ```
 
+When GoModel stops answering, the log says so once ("… does not answer"), and once more when it
+answers again.
+
 The log can hold the address of GoModel and the names of its models; remove what you do not want
 to share before you post it.

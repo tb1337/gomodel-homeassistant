@@ -13,8 +13,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from pytest_homeassistant.common import MockConfigEntry
 
-    from .conftest import FakeGoModel
-
 
 @pytest.mark.parametrize(
     "stt_data",
@@ -27,11 +25,11 @@ if TYPE_CHECKING:
         }
     ],
 )
+@pytest.mark.usefixtures("gomodel")
 async def test_diagnostics(
-    hass: HomeAssistant, gomodel: FakeGoModel, stt_entry: MockConfigEntry, stt_data: dict[str, Any]
+    hass: HomeAssistant, stt_entry: MockConfigEntry, stt_data: dict[str, Any]
 ) -> None:
     """Key, address, prompts and keywords are redacted; the rest is there."""
-    assert gomodel
     assert await setup_integration(hass, stt_entry)
 
     diagnostics = await async_get_config_entry_diagnostics(hass, stt_entry)

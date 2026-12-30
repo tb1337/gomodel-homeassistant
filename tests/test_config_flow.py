@@ -18,6 +18,7 @@ from homeassistant.helpers import llm
 from homeassistant.helpers.selector import TextSelector
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.gomodel.config_flow import _host
 from custom_components.gomodel.const import DOMAIN
 
 from . import setup_integration
@@ -92,7 +93,7 @@ async def test_user(hass: HomeAssistant, gomodel: FakeGoModel, entered: str) -> 
 async def test_user_errors(
     hass: HomeAssistant, gomodel: FakeGoModel, status: int | None, error: str
 ) -> None:
-    """A refusal or no answer shows its error, and the form takes the address again."""
+    """A refusal or no answer shows its error at once, and the form takes the address again."""
     gomodel.status = status
     flow_id = await _start(hass)
 
@@ -102,6 +103,7 @@ async def test_user_errors(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": error}
+    assert len(gomodel.requests) == 1
 
     gomodel.status = 200
     result = await hass.config_entries.flow.async_configure(
@@ -109,6 +111,20 @@ async def test_user_errors(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        (URL, HOST),
+        ("http://user:secret@gomodel.example.com:8080/v1", HOST),
+        ("https://gomodel.example.com/v1", "gomodel.example.com"),
+        ("http://[::1]:8080/v1", "[::1]:8080"),
+    ],
+)
+def test_host(url: str, host: str) -> None:
+    """An entry is named by host and port, never by credentials in its address."""
+    assert _host(url) == host
 
 
 @pytest.mark.usefixtures("gomodel", "mock_setup_entry")
@@ -213,14 +229,12 @@ def _defaults(result: SubentryFlowResult) -> dict[str, Any]:
     }
 
 
-async def test_add_conversation(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_add_conversation(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """A new agent offers the chat models and those without a mode, with recommended options.
 
     It takes the name typed, which names its device and entity.
     """
-    assert gomodel
     assert await setup_integration(hass, config_entry)
 
     result = await _start_conversation(hass, config_entry)
@@ -257,11 +271,11 @@ async def test_add_conversation(
     assert hass.states.get("conversation.kitchen_helper") is not None
 
 
+@pytest.mark.usefixtures("gomodel")
 async def test_reconfigure_conversation(
-    hass: HomeAssistant, gomodel: FakeGoModel, conversation_entry: MockConfigEntry
+    hass: HomeAssistant, conversation_entry: MockConfigEntry
 ) -> None:
     """A changed agent shows its options, and an API that is gone no longer comes picked."""
-    assert gomodel
     conversation_entry.add_to_hass(hass)
     subentry = conversation_entry.subentries[subentry_id(conversation_entry, "conversation")]
     hass.config_entries.async_update_subentry(
@@ -304,14 +318,36 @@ async def test_conversation_models_fail(
     status: int | None,
     reason: str,
 ) -> None:
-    """Models GoModel does not list end the flow with the reason."""
+    """Models GoModel does not list end the flow with the reason, after one request."""
     assert await setup_integration(hass, config_entry)
     gomodel.failures["/models"] = status
+    gomodel.requests.clear()
 
     result = await _start_conversation(hass, config_entry)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "kind", ["ai_task_data", "ai_task_evaluate", "ai_task_image", "stt", "tts"]
+)
+async def test_models_fail(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry, kind: str
+) -> None:
+    """Every other kind of subentry ends its flow the same way, after one request."""
+    assert await setup_integration(hass, config_entry)
+    gomodel.failures["/models"] = None
+    gomodel.requests.clear()
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, kind), context={"source": SOURCE_USER}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "cannot_connect"
+    assert len(gomodel.requests) == 1
 
 
 @pytest.mark.usefixtures("gomodel")
@@ -341,11 +377,9 @@ async def test_conversation_entry_not_loaded(
     assert result["reason"] == "entry_not_loaded"
 
 
-async def test_reauth_same_key_reloads(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_reauth_same_key_reloads(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """The same key again reloads the entry, which no update listener does then."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
     result = await config_entry.start_reauth_flow(hass)
 
@@ -359,11 +393,9 @@ async def test_reauth_same_key_reloads(
     reload.assert_called_once_with(config_entry.entry_id)
 
 
-async def test_add_stt(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_add_stt(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """Speech to text offers the transcription models; empty prompt and keywords are dropped."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -397,15 +429,33 @@ async def test_add_stt(
     assert hass.states.get("stt.gomodel_stt") is not None
 
 
+@pytest.mark.usefixtures("gomodel")
+async def test_add_stt_with_prompt(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    """A prompt and keywords somebody typed are kept."""
+    assert await setup_integration(hass, config_entry)
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "stt"), context={"source": SOURCE_USER}
+    )
+    options = {
+        CONF_MODEL: TRANSCRIPTION_MODEL,
+        "custom_prompt_keywords": True,
+        "prompt": "Names: Anna",
+        "keywords": "Anna, Ben",
+    }
+
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], options)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == options
+
+
 @pytest.mark.parametrize(
     "stt_data",
     [{CONF_MODEL: TRANSCRIPTION_MODEL, "custom_prompt_keywords": True, "prompt": "Names: Anna"}],
 )
-async def test_reconfigure_stt(
-    hass: HomeAssistant, gomodel: FakeGoModel, stt_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_reconfigure_stt(hass: HomeAssistant, stt_entry: MockConfigEntry) -> None:
     """A changed speech-to-text entity shows its options; hidden prompt and keywords are gone."""
-    assert gomodel
     assert await setup_integration(hass, stt_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -501,6 +551,35 @@ async def test_tts_voice_typed(
     assert isinstance(result["data_schema"].schema["voice"], TextSelector)
 
 
+async def test_tts_voice_required(
+    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+) -> None:
+    """A voice of blanks is asked for again, without asking GoModel for the voices again."""
+    assert await setup_integration(hass, config_entry)
+    result = await _start_tts(hass, config_entry)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {CONF_MODEL: SPEECH_MODEL}
+    )
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": "  "}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "voice"
+    assert result["errors"] == {"voice": "voice_required"}
+    assert result["data_schema"] is not None
+    assert len(result["data_schema"].schema["voice"].config["options"]) == 2
+    assert len(gomodel.sent("/audio/voices")) == 1
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"voice": "voice-a"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_MODEL: SPEECH_MODEL, "voice": "voice-a"}
+
+
 @pytest.mark.parametrize(("status", "reason"), [(401, "invalid_auth"), (None, "cannot_connect")])
 async def test_tts_voices_fail(
     hass: HomeAssistant,
@@ -509,7 +588,7 @@ async def test_tts_voices_fail(
     status: int | None,
     reason: str,
 ) -> None:
-    """Voices GoModel does not list for another reason end the flow."""
+    """Voices GoModel does not list for another reason end the flow, after one request."""
     assert await setup_integration(hass, config_entry)
     result = await _start_tts(hass, config_entry)
     gomodel.failures["/audio/voices"] = status
@@ -520,20 +599,20 @@ async def test_tts_voices_fail(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.sent("/audio/voices")) == 1
 
 
 @pytest.mark.parametrize(
     ("model", "voice"), [(SPEECH_MODEL, {"voice": "voice-a"}), (PLAIN_MODEL, {})]
 )
+@pytest.mark.usefixtures("gomodel")
 async def test_reconfigure_tts(
     hass: HomeAssistant,
-    gomodel: FakeGoModel,
     tts_entry: MockConfigEntry,
     model: str,
     voice: dict[str, str],
 ) -> None:
     """A changed entity suggests its voice while the model stays."""
-    assert gomodel
     assert await setup_integration(hass, tts_entry)
     result = await _start_tts(hass, tts_entry, SOURCE_RECONFIGURE)
 
@@ -556,11 +635,9 @@ async def test_reconfigure_tts(
     assert subentry.data == {CONF_MODEL: model, "voice": "voice-b"}
 
 
-async def test_add_ai_task(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_add_ai_task(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """An AI task offers the chat models and those without a mode."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -587,11 +664,9 @@ async def test_add_ai_task(
     assert hass.states.get("ai_task.gomodel_ai_task") is not None
 
 
-async def test_reconfigure_ai_task(
-    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_reconfigure_ai_task(hass: HomeAssistant, ai_task_entry: MockConfigEntry) -> None:
     """A changed AI task shows its model and keeps the new one, and its name."""
-    assert gomodel
     assert await setup_integration(hass, ai_task_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -614,11 +689,9 @@ async def test_reconfigure_ai_task(
     assert subentry.data == {CONF_MODEL: PLAIN_MODEL}
 
 
-async def test_add_image(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_add_image(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """Image generation offers the image models and those without a mode."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -643,7 +716,6 @@ async def test_add_evaluate(
     hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
 ) -> None:
     """An evaluation offers the models named as decision models, and takes a typed one."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
 
     result = await hass.config_entries.subentries.async_init(
@@ -687,6 +759,7 @@ async def test_evaluate_without_decisions(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.sent("/decisions")) == 1
 
 
 async def test_reconfigure(
@@ -719,14 +792,30 @@ async def test_reconfigure(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert config_entry.data == {CONF_URL: "http://gomodel.example.org/v1", CONF_API_KEY: API_KEY}
+    assert config_entry.title == "gomodel.example.org"
     assert str(config_entry.runtime_data.client.base_url) == "http://gomodel.example.org/v1/"
 
 
-async def test_reconfigure_same_address(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_reconfigure_keeps_a_name(hass: HomeAssistant) -> None:
+    """An entry somebody renamed keeps its name with a new address."""
+    entry = MockConfigEntry(domain=DOMAIN, title="Gateway", data=ENTRY_DATA)
+    assert await setup_integration(hass, entry)
+    result = await entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: "http://gomodel.example.org"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_URL] == "http://gomodel.example.org/v1"
+    assert entry.title == "Gateway"
+
+
+@pytest.mark.usefixtures("gomodel")
+async def test_reconfigure_same_address(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
     """The same address again is no conflict with the entry itself, and reloads it."""
-    assert gomodel
     assert await setup_integration(hass, config_entry)
     result = await config_entry.start_reconfigure_flow(hass)
 
@@ -737,11 +826,11 @@ async def test_reconfigure_same_address(
     reload.assert_called_once_with(config_entry.entry_id)
 
 
+@pytest.mark.usefixtures("gomodel")
 async def test_reconfigure_to_another_entry(
-    hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry
+    hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
     """The address of another entry is refused."""
-    assert gomodel
     other = MockConfigEntry(
         domain=DOMAIN, data={CONF_URL: "http://other.example.com/v1", CONF_API_KEY: API_KEY}
     )

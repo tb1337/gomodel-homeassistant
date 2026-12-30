@@ -42,6 +42,7 @@ from .client import (
     decisions_available,
     list_models,
     list_voices,
+    without_retries,
 )
 from .const import (
     CHAT_MODES,
@@ -61,8 +62,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from homeassistant.helpers.field_visibility import FieldCondition
+    from openai import AsyncOpenAI
 
-    from .client import GoModelModel
+    from .client import GoModelModel, GoModelVoice
     from .coordinator import GoModelConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -157,7 +159,9 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
             if url != entry.data[CONF_URL]:
                 self._async_abort_entries_match({CONF_URL: url})
             if not (errors := await self._check({**entry.data, CONF_URL: url})):
-                return self._update(entry, {CONF_URL: url})
+                # A title that still names the old host follows the address.
+                renamed = entry.title != _host(entry.data[CONF_URL])
+                return self._update(entry, {CONF_URL: url}, None if renamed else _host(url))
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(URL_SCHEMA, user_input or entry.data),
@@ -165,12 +169,16 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={**PLACEHOLDERS, "name": entry.title},
         )
 
-    def _update(self, entry: GoModelConfigEntry, updates: dict[str, Any]) -> ConfigFlowResult:
-        """Keep the changed data and reload the entry once."""
+    def _update(
+        self, entry: GoModelConfigEntry, updates: dict[str, Any], title: str | None = None
+    ) -> ConfigFlowResult:
+        """Keep the changed data, and a new title if there is one, and reload the entry once."""
         # The update listener reloads a loaded entry whose data changes; any other is reloaded
         # here.
         reload = updates.items() <= entry.data.items() or not entry.update_listeners
-        result = self.async_update_and_abort(entry, data_updates=updates)
+        result = self.async_update_and_abort(
+            entry, title=title or entry.title, data_updates=updates
+        )
         if reload:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return result
@@ -178,7 +186,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
         """Ask GoModel at ``data`` for its models and return the error to show, if any."""
         try:
-            await list_models(create_client(self.hass, data))
+            await list_models(without_retries(await create_client(self.hass, data)))
         except OpenAIError as err:
             return {"base": connect_error(err)}
         except Exception:
@@ -199,17 +207,41 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         """Start without the models, which the form fetches."""
         self.models: list[GoModelModel] = []
 
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a subentry."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a subentry."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model and what else the subentry needs."""
+        raise NotImplementedError
+
     @property
     def _is_new(self) -> bool:
         return self.source == SOURCE_USER
 
+    @property
+    def _options(self) -> dict[str, Any]:
+        """Return the options of the subentry to change; a new one has none."""
+        return {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+
+    @property
+    def _client(self) -> AsyncOpenAI:
+        """Return the client of the loaded entry, asking once."""
+        entry: GoModelConfigEntry = self._get_entry()
+        return without_retries(entry.runtime_data.client)
+
     async def _fetch_models(self) -> str | None:
         """Fetch the models of the subentry's modes; return why it failed, if it did."""
-        entry: GoModelConfigEntry = self._get_entry()
-        if entry.state is not ConfigEntryState.LOADED:
+        if self._get_entry().state is not ConfigEntryState.LOADED:
             return "entry_not_loaded"
         try:
-            models = await list_models(entry.runtime_data.client)
+            models = await list_models(self._client)
         except OpenAIError as err:
             return connect_error(err)
         except Exception:
@@ -232,13 +264,7 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         """Offer the fetched models by name, sorted."""
         return SelectSelector(
             SelectSelectorConfig(
-                options=[
-                    SelectOptionDict(
-                        value=model.id,
-                        label=model.id if model.name == model.id else f"{model.name} ({model.id})",
-                    )
-                    for model in self.models
-                ],
+                options=[_option(model.id, model.name) for model in self.models],
                 custom_value=custom_value,
                 mode=SelectSelectorMode.DROPDOWN,
                 sort=True,
@@ -261,29 +287,16 @@ class ConversationFlow(GoModelSubentryFlow):
     modes = CHAT_MODES
     default_name = "GoModel Conversation"
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a conversation agent, with the recommended prompt and tools."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a conversation agent."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Ask for the model, the prompt and the AI tools."""
+        """Ask for the model, the prompt and the AI tools, with the recommended ones at first."""
         if user_input is not None:
             if not user_input.get(CONF_LLM_HASS_API):
                 user_input.pop(CONF_LLM_HASS_API, None)
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = (
-            dict(RECOMMENDED_CONVERSATION_OPTIONS)
-            if self._is_new
-            else dict(self._get_reconfigure_subentry().data)
-        )
+        options = dict(RECOMMENDED_CONVERSATION_OPTIONS) if self._is_new else self._options
         apis = [
             SelectOptionDict(value=api.id, label=api.name) for api in llm.async_get_apis(self.hass)
         ]
@@ -314,23 +327,14 @@ class ModelOnlyFlow(GoModelSubentryFlow):
     # Whether a model GoModel does not list may be typed.
     custom_model = False
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add the entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change the entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model."""
         if user_input is not None:
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         schema = probatio.Schema(
             {
                 **self._name_field(),
@@ -365,9 +369,8 @@ class AITaskEvaluateFlow(ModelOnlyFlow):
         """Fetch the decision models; stop where GoModel answers no decisions."""
         if reason := await super()._fetch_models():
             return reason
-        entry: GoModelConfigEntry = self._get_entry()
         try:
-            available = await decisions_available(entry.runtime_data.client)
+            available = await decisions_available(self._client)
         except OpenAIError as err:
             return connect_error(err)
         return None if available else "no_decisions"
@@ -392,16 +395,7 @@ class STTFlow(GoModelSubentryFlow):
     modes = TRANSCRIPTION_MODES
     default_name = "GoModel STT"
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a speech-to-text entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a speech-to-text entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model and, if wanted, a prompt and keywords."""
         if user_input is not None:
@@ -411,7 +405,7 @@ class STTFlow(GoModelSubentryFlow):
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         custom: FieldCondition = {"field": CONF_CUSTOM_PROMPT_KEYWORDS, "value": True}
         schema = probatio.Schema(
             {
@@ -437,20 +431,12 @@ class TTSFlow(GoModelSubentryFlow):
     default_name = "GoModel TTS"
 
     def __init__(self) -> None:
-        """Start without the model, which the first step asks for."""
+        """Start without the model, which the first step asks for, and without its voices."""
         super().__init__()
         self.data: dict[str, Any] = {}
+        self.voices: list[GoModelVoice] = []
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a text-to-speech entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a text-to-speech entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model."""
         if user_input is not None:
@@ -458,7 +444,7 @@ class TTSFlow(GoModelSubentryFlow):
             return await self.async_step_voice()
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         schema = probatio.Schema(
             {**self._name_field(), probatio.Required(CONF_MODEL): self._model_selector()}
         )
@@ -470,50 +456,49 @@ class TTSFlow(GoModelSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Ask for a voice of the model; type one where GoModel lists none."""
-        if user_input is not None:
-            return self._save({**self.data, CONF_VOICE: user_input[CONF_VOICE].strip()})
-        entry: GoModelConfigEntry = self._get_entry()
-        try:
-            voices = await list_voices(entry.runtime_data.client, self.data[CONF_MODEL])
-        except BadRequestError:
-            # The model's provider lists no voices.
-            voices = []
-        except OpenAIError as err:
-            return self.async_abort(reason=connect_error(err))
+        errors: dict[str, str] = {}
+        if user_input is None:
+            try:
+                self.voices = await list_voices(self._client, self.data[CONF_MODEL])
+            except BadRequestError:
+                # The model's provider lists no voices.
+                self.voices = []
+            except OpenAIError as err:
+                return self.async_abort(reason=connect_error(err))
+        elif voice := user_input[CONF_VOICE].strip():
+            return self._save({**self.data, CONF_VOICE: voice})
+        else:
+            errors[CONF_VOICE] = "voice_required"
         selector: SelectSelector | TextSelector = TextSelector()
-        if voices:
+        if self.voices:
             selector = SelectSelector(
                 SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(
-                            value=voice.id,
-                            label=voice.id
-                            if voice.name == voice.id
-                            else f"{voice.name} ({voice.id})",
-                        )
-                        for voice in voices
-                    ],
+                    options=[_option(voice.id, voice.name) for voice in self.voices],
                     custom_value=True,
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             )
         suggested = {}
-        if not self._is_new:
-            current = self._get_reconfigure_subentry().data
-            if current[CONF_MODEL] == self.data[CONF_MODEL]:
-                suggested = {CONF_VOICE: current[CONF_VOICE]}
+        if (current := self._options).get(CONF_MODEL) == self.data[CONF_MODEL]:
+            suggested = {CONF_VOICE: current[CONF_VOICE]}
         return self.async_show_form(
             step_id="voice",
             data_schema=self.add_suggested_values_to_schema(
                 probatio.Schema({probatio.Required(CONF_VOICE): selector}), suggested
             ),
+            errors=errors,
             description_placeholders={"model": self.data[CONF_MODEL]},
         )
 
 
+def _option(value: str, name: str) -> SelectOptionDict:
+    """Offer a model or a voice by its name, with its id where the two differ."""
+    return SelectOptionDict(value=value, label=value if name == value else f"{name} ({value})")
+
+
 def _host(url: str) -> str:
-    """Name an entry by the host of its address."""
-    return urlsplit(url).netloc
+    """Name an entry by the host of its address, with its port and without credentials."""
+    return urlsplit(url).netloc.rpartition("@")[2]
 
 
 def _normalized(url: str) -> str:

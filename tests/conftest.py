@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Any, override
 from unittest.mock import AsyncMock, patch
 
 import httpx2
+import probatio
 import pytest
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_MODEL, CONF_PROMPT
+from homeassistant.helpers import llm
 from homeassistant.setup import async_setup_component
 from openai import AsyncOpenAI
 from pytest_homeassistant.common import MockConfigEntry
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
+TEST_API = "gomodel_test_api"
 SPEECH = b"ID3 example audio"
 IMAGE = b"\x89PNG\r\n\x1a\nexample"
 IMAGE_B64 = base64.b64encode(IMAGE).decode()
@@ -63,6 +66,39 @@ def chat_reply(content: str | None = None, **message: Any) -> dict[str, Any]:
                 "message": {"role": "assistant", "content": content, **message},
             }
         ],
+    }
+
+
+class EchoTool(llm.Tool):
+    """A tool that returns what it was given."""
+
+    name = "echo"
+    description = "Return the text."
+    parameters = probatio.Schema({probatio.Required("text"): str})
+
+    @override
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        return llm.ToolResult(data={"echo": tool_input.tool_args.get("text", "")})
+
+
+class EchoAPI(llm.API):
+    """An API with the echo tool."""
+
+    @override
+    async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
+        return llm.APIInstance(
+            api=self, api_prompt="Use the echo tool.", llm_context=llm_context, tools=[EchoTool()]
+        )
+
+
+def tool_call(arguments: str, call_id: str = "call-1") -> dict[str, Any]:
+    """Return a call of the echo tool as a model sends it."""
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": "echo", "arguments": arguments},
     }
 
 
@@ -134,20 +170,20 @@ class FakeGoModel:
             return _error(400)
         return httpx2.Response(200, json={"voices": self.voices})
 
+    def sent(self, path: str) -> list[httpx2.Request]:
+        """Return the requests sent to ``path``."""
+        return [
+            request for request in self.requests if request.url.path.removeprefix("/v1") == path
+        ]
+
     def bodies(self, path: str) -> list[dict[str, Any]]:
         """Return the JSON bodies sent to ``path``."""
-        return [
-            json.loads(request.content)
-            for request in self.requests
-            if request.url.path.removeprefix("/v1") == path
-        ]
+        return [json.loads(request.content) for request in self.sent(path)]
 
     def forms(self, path: str) -> list[dict[str, list[bytes]]]:
         """Return the fields of the multipart bodies sent to ``path``, each a list of values."""
         forms: list[dict[str, list[bytes]]] = []
-        for request in self.requests:
-            if request.url.path.removeprefix("/v1") != path:
-                continue
+        for request in self.sent(path):
             head = f"Content-Type: {request.headers['Content-Type']}\r\n\r\n".encode()
             message = BytesParser(policy=HTTP).parsebytes(head + request.content)
             fields: dict[str, list[bytes]] = {}

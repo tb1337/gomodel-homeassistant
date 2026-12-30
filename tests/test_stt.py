@@ -42,11 +42,9 @@ async def _transcribe(hass: HomeAssistant) -> stt.SpeechResult:
     return await entity.async_process_audio_stream(METADATA, _stream())
 
 
-async def test_entity(
-    hass: HomeAssistant, gomodel: FakeGoModel, stt_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_entity(hass: HomeAssistant, stt_entry: MockConfigEntry) -> None:
     """The entity takes 16 kHz mono PCM as WAV, in the languages of OpenAI's speech models."""
-    assert gomodel
     assert await setup_integration(hass, stt_entry)
 
     entity = stt.async_get_speech_to_text_entity(hass, ENTITY)

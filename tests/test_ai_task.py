@@ -2,15 +2,16 @@
 
 import json
 from typing import TYPE_CHECKING, Any, NamedTuple
-from unittest.mock import patch
 
 import probatio
 import pytest
 from homeassistant.components import ai_task, media_source
 from homeassistant.exceptions import HomeAssistantError
 
-from . import setup_integration
-from .conftest import chat_reply
+from custom_components.gomodel.const import MAX_TOOL_ITERATIONS
+
+from . import resolving, setup_integration
+from .conftest import TEST_API, EchoAPI, chat_reply, tool_call
 from .const import CHAT_MODEL
 
 if TYPE_CHECKING:
@@ -34,16 +35,15 @@ class Refused(NamedTuple):
 
 
 async def _generate(hass: HomeAssistant, **task: Any) -> ai_task.GenDataTaskResult:
+    task = {"instructions": "Describe it.", **task}
     return await ai_task.async_generate_data(
-        hass, task_name="Weather report", entity_id=ENTITY, instructions="Describe it.", **task
+        hass, task_name="Weather report", entity_id=ENTITY, **task
     )
 
 
-async def test_entity(
-    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
-) -> None:
+@pytest.mark.usefixtures("gomodel")
+async def test_entity(hass: HomeAssistant, ai_task_entry: MockConfigEntry) -> None:
     """The entity generates data and takes attachments."""
-    assert gomodel
     assert await setup_integration(hass, ai_task_entry)
 
     state = hass.states.get(ENTITY)
@@ -116,12 +116,9 @@ async def test_attachments(
     letter = tmp_path / "letter.pdf"
     letter.write_bytes(b"pdf")
 
-    with patch(
-        "homeassistant.components.media_source.async_resolve_media",
-        side_effect=[
-            media_source.PlayMedia(url="/snapshot.jpg", mime_type="image/jpeg", path=snapshot),
-            media_source.PlayMedia(url="/letter.pdf", mime_type="application/pdf", path=letter),
-        ],
+    with resolving(
+        media_source.PlayMedia(url="/snapshot.jpg", mime_type="image/jpeg", path=snapshot),
+        media_source.PlayMedia(url="/letter.pdf", mime_type="application/pdf", path=letter),
     ):
         result = await _generate(
             hass,
@@ -146,10 +143,90 @@ async def test_attachments(
     }
 
 
+async def test_attachment_without_instructions(
+    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry, tmp_path: Path
+) -> None:
+    """An attachment without instructions goes alone, behind the system prompt."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.append(chat_reply("A parcel at the door."))
+    snapshot = tmp_path / "snapshot.jpg"
+    snapshot.write_bytes(b"jpeg")
+    media = media_source.PlayMedia(url="/snapshot.jpg", mime_type="image/jpeg", path=snapshot)
+
+    with resolving(media):
+        await _generate(
+            hass,
+            instructions="",
+            attachments=[{"media_content_id": "media-source://x/snapshot.jpg"}],
+        )
+
+    (body,) = gomodel.bodies("/chat/completions")
+    assert [message["role"] for message in body["messages"]] == ["system", "user"]
+    assert body["messages"][-1]["content"] == [
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,anBlZw=="}}
+    ]
+
+
+async def test_nothing_to_send(
+    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
+) -> None:
+    """A task without instructions and attachments sends the system prompt alone."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.append(chat_reply("Nothing to describe."))
+
+    await _generate(hass, instructions="")
+
+    (body,) = gomodel.bodies("/chat/completions")
+    assert [message["role"] for message in body["messages"]] == ["system"]
+
+
+async def test_tool_rounds_end_without_answer(
+    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry
+) -> None:
+    """A task whose model keeps calling tools until the last round has no answer."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.extend(
+        chat_reply(tool_calls=[tool_call('{"text": "again"}', f"call-{round_}")])
+        for round_ in range(MAX_TOOL_ITERATIONS)
+    )
+
+    with pytest.raises(HomeAssistantError) as raised:
+        await _generate(hass, llm_api=EchoAPI(hass=hass, id=TEST_API, name="Echo"))
+
+    assert raised.value.translation_key == "no_answer"
+    assert len(gomodel.bodies("/chat/completions")) == MAX_TOOL_ITERATIONS
+
+
+@pytest.mark.parametrize("named", ["image/jpg", "IMAGE/JPEG; charset=binary", ""])
+async def test_attachment_type(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    ai_task_entry: MockConfigEntry,
+    tmp_path: Path,
+    named: str,
+) -> None:
+    """A type goes in lower case without parameters, JPEG as JPEG; none is read off the name."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.append(chat_reply("A parcel at the door."))
+    snapshot = tmp_path / "snapshot.jpg"
+    snapshot.write_bytes(b"jpeg")
+    media = media_source.PlayMedia(url="/snapshot.jpg", mime_type=named, path=snapshot)
+
+    with resolving(media):
+        await _generate(hass, attachments=[{"media_content_id": "media-source://x/snapshot.jpg"}])
+
+    (body,) = gomodel.bodies("/chat/completions")
+    assert body["messages"][-1]["content"][-1] == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64,anBlZw=="},
+    }
+
+
 @pytest.mark.parametrize(
     "refused",
     [
         Refused("notes.txt", "text/plain", b"text", "unsupported_file_type"),
+        Refused("gone.txt", "text/plain", None, "unsupported_file_type"),
         Refused("gone.jpg", "image/jpeg", None, "file_not_found"),
     ],
 )
@@ -160,7 +237,7 @@ async def test_attachment_refused(
     tmp_path: Path,
     refused: Refused,
 ) -> None:
-    """A file that is no image or PDF, or that is gone, fails before GoModel is asked."""
+    """A file that is no image or PDF, there or not, or an image that is gone fails unsent."""
     assert await setup_integration(hass, ai_task_entry)
     path = tmp_path / refused.name
     if refused.content is not None:
@@ -168,7 +245,7 @@ async def test_attachment_refused(
     media = media_source.PlayMedia(url=f"/{refused.name}", mime_type=refused.mime_type, path=path)
 
     with (
-        patch("homeassistant.components.media_source.async_resolve_media", return_value=media),
+        resolving(media),
         pytest.raises(HomeAssistantError) as raised,
     ):
         await _generate(

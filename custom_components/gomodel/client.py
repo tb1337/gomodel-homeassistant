@@ -51,11 +51,19 @@ class GoModelVoice:
     name: str
 
 
-def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
+async def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
     """Return a client of the GoModel in ``data`` on Home Assistant's shared httpx client."""
-    return AsyncOpenAI(
+    client = AsyncOpenAI(
         base_url=data[CONF_URL], api_key=data[CONF_API_KEY], http_client=get_async_client(hass)
     )
+    # The client reads the platform for its headers once, which blocks.
+    await hass.async_add_executor_job(client.platform_headers)
+    return client
+
+
+def without_retries(client: AsyncOpenAI) -> AsyncOpenAI:
+    """Return ``client`` asking once: the coordinator and the flows do not wait for retries."""
+    return client.with_options(max_retries=0)
 
 
 async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:
@@ -71,14 +79,13 @@ def chat_completions(client: AsyncOpenAI) -> AsyncCompletions:
 async def list_voices(client: AsyncOpenAI, model: str) -> list[GoModelVoice]:
     """Return the voices of a text-to-speech model (``GET /v1/audio/voices?model=``).
 
-    GoModel answers 400 for a model whose provider lists no voices.
+    GoModel answers 400 for a model whose provider lists no voices. An answer of another shape
+    lists none.
     """
     answer = await client.get(
-        "/audio/voices",
-        cast_to=dict[str, Any],
-        options={"params": {"model": model}, "timeout": TIMEOUT},
+        "/audio/voices", cast_to=object, options={"params": {"model": model}, "timeout": TIMEOUT}
     )
-    listed = answer.get("voices")
+    listed = answer.get("voices") if isinstance(answer, dict) else None
     voices: list[GoModelVoice] = []
     for voice in listed if isinstance(listed, list) else []:
         voice_id = voice.get("id") if isinstance(voice, dict) else None

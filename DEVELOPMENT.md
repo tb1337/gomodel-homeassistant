@@ -32,7 +32,7 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 
 | Path | Content |
 | --- | --- |
-| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication and reconfiguration, and the flows of the subentries), `diagnostics.py`, `entity.py` (the base entity of a subentry, and the chat over streamed chat completions with tool calls, structures and attachments), `schema.py` (a structure made fit for strict structured outputs), `conversation.py` (the conversation agents), `ai_task.py` (the AI tasks that generate data, those that generate images through `/v1/images/generations` or edit the attached ones through `/v1/images/edits`, and those that evaluate through `/v1/decisions`), `stt.py` (speech to text), `tts.py` (text to speech, with the voices GoModel lists), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule; all done or exempt, Platinum in `manifest.json`), `brand/` (the icon) |
+| `custom_components/gomodel/` | The integration: `manifest.json` (version `0.0.0`, set from the tag on release), `__init__.py` (setup), `client.py` (the openai client on Home Assistant's httpx client, the models with their metadata, the resources the entities call, what a failure means), `coordinator.py` (whether GoModel answers and takes the key), `config_flow.py` (address and key, the reauthentication and reconfiguration, and the flows of the subentries), `diagnostics.py`, `entity.py` (the base entity of a subentry, the chat over streamed chat completions with tool calls, structures and attachments, and the reading of an attachment), `schema.py` (a structure made fit for strict structured outputs), `conversation.py` (the conversation agents), `ai_task.py` (the AI tasks that generate data, those that generate images through `/v1/images/generations` or edit the attached ones through `/v1/images/edits`, and those that evaluate through `/v1/decisions`), `stt.py` (speech to text), `tts.py` (text to speech, with the voices GoModel lists), `const.py`, `translations/` (en, de), `quality_scale.yaml` (the state of every rule; all done or exempt, Platinum in `manifest.json`), `brand/` (the icon) |
 | `docs/` | The user documentation, after the `docs-*` rules of the quality scale |
 | `hacs.json` | What the Marketplace reads: name, Home Assistant from 2026.11.0, a release as `gomodel.zip` |
 | `tests/` | pytest with the fixtures of `pytest-homeassistant` (`hass`, `MockConfigEntry`, …); `FakeGoModel` in `tests/conftest.py` answers the client's requests; `setup_integration` in `tests/__init__.py` sets an entry up; `tests/ruff.toml` adjusts the rules for tests |
@@ -45,7 +45,8 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 - The integration talks to GoModel only through the openai client (`AsyncOpenAI` on Home
   Assistant's shared httpx client); no HTTP of its own and no client library of its own.
   `client.py` takes the resources it uses straight from their modules, as the client would import
-  them lazily inside the event loop.
+  them lazily inside the event loop, and has a new client read the platform for its headers in
+  the executor, as the client would read it at its first request.
 - `manifest.json` requires `openai>=<version>`, the openai Home Assistant's own OpenAI
   integrations pin in the minimum Home Assistant. A lower bound, not a pin: Home Assistant's
   integrations pin openai themselves, and a pin of its own would fight theirs. The dev group of
@@ -71,11 +72,14 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
   plugins: the integration builds no pydantic models, and `enum_identity_compare` only the
   repository of the core has.
 - The config entry is `GoModelConfigEntry` everywhere; only `coordinator.py` names Home
-  Assistant's `ConfigEntry`. A new entry is titled by the host of its address.
+  Assistant's `ConfigEntry`. A new entry is titled by the host of its address, without
+  credentials; a new address retitles an entry that still has that title.
 - The coordinator asks for the models (`GET /v1/models`) at setup, then hourly while GoModel
   answers and every minute while it does not; Home Assistant refreshes a coordinator on its
   interval only while an entity listens to it. A refused key (401, 403) starts the
-  reauthentication.
+  reauthentication. The coordinator and the flows ask once (`without_retries`): the coordinator
+  tries again by itself, and a flow shows its error at once. Only a request of an entity is
+  tried again by the client.
 - Each entity belongs to a subentry, one kind of subentry per kind of entity; the subentry is
   its device (a service) and names it after its model. An entity sends every request through
   `GoModelEntity._request`, which tells the coordinator what the answer says about GoModel: a
