@@ -20,7 +20,7 @@ PLATFORMS: list[Platform] = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: GoModelConfigEntry) -> None:
     """Connect to GoModel, check that it takes the key, and set up the subentries' entities."""
-    coordinator = GoModelCoordinator(hass, entry, create_client(hass, entry.data))
+    coordinator = GoModelCoordinator(hass, entry, await create_client(hass, entry.data))
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

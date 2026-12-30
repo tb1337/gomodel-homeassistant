@@ -51,11 +51,14 @@ class GoModelVoice:
     name: str
 
 
-def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
+async def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOpenAI:
     """Return a client of the GoModel in ``data`` on Home Assistant's shared httpx client."""
-    return AsyncOpenAI(
+    client = AsyncOpenAI(
         base_url=data[CONF_URL], api_key=data[CONF_API_KEY], http_client=get_async_client(hass)
     )
+    # The client reads the platform for its headers once, which blocks.
+    await hass.async_add_executor_job(client.platform_headers)
+    return client
 
 
 async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:

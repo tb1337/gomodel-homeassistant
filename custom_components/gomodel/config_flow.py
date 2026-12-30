@@ -178,7 +178,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
         """Ask GoModel at ``data`` for its models and return the error to show, if any."""
         try:
-            await list_models(create_client(self.hass, data))
+            await list_models(await create_client(self.hass, data))
         except OpenAIError as err:
             return {"base": connect_error(err)}
         except Exception:

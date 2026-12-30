@@ -45,7 +45,8 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 - The integration talks to GoModel only through the openai client (`AsyncOpenAI` on Home
   Assistant's shared httpx client); no HTTP of its own and no client library of its own.
   `client.py` takes the resources it uses straight from their modules, as the client would import
-  them lazily inside the event loop.
+  them lazily inside the event loop, and has a new client read the platform for its headers in
+  the executor, as the client would read it at its first request.
 - `manifest.json` requires `openai>=<version>`, the openai Home Assistant's own OpenAI
   integrations pin in the minimum Home Assistant. A lower bound, not a pin: Home Assistant's
   integrations pin openai themselves, and a pin of its own would fight theirs. The dev group of
