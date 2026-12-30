@@ -133,16 +133,16 @@ class GoModelChatEntity(GoModelEntity):
                 _format_tool(tool, chat_log.llm_api.custom_serializer)
                 for tool in chat_log.llm_api.tools
             ]
-        messages = [
-            message for content in chat_log.content if (message := _to_message(content)) is not None
-        ]
-        last = chat_log.content[-1]
+        *history, last = chat_log.content
+        messages = [message for content in history if (message := _to_message(content)) is not None]
         if isinstance(last, conversation.UserContent) and last.attachments:
             files = [(attachment.path, attachment.mime_type) for attachment in last.attachments]
             parts = await self.hass.async_add_executor_job(_file_parts, files)
-            messages[-1] = ChatCompletionUserMessageParam(
-                role="user", content=[{"type": "text", "text": last.content}, *parts]
-            )
+            if last.content:
+                parts.insert(0, {"type": "text", "text": last.content})
+            messages.append(ChatCompletionUserMessageParam(role="user", content=parts))
+        elif (message := _to_message(last)) is not None:
+            messages.append(message)
         response_format: ResponseFormatJSONSchema | Omit = omit
         if structure:
             response_format = ResponseFormatJSONSchema(

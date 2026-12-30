@@ -146,6 +146,32 @@ async def test_attachments(
     }
 
 
+async def test_attachment_without_instructions(
+    hass: HomeAssistant, gomodel: FakeGoModel, ai_task_entry: MockConfigEntry, tmp_path: Path
+) -> None:
+    """An attachment without instructions goes alone, behind the system prompt."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.append(chat_reply("A parcel at the door."))
+    snapshot = tmp_path / "snapshot.jpg"
+    snapshot.write_bytes(b"jpeg")
+    media = media_source.PlayMedia(url="/snapshot.jpg", mime_type="image/jpeg", path=snapshot)
+
+    with patch("homeassistant.components.media_source.async_resolve_media", return_value=media):
+        await ai_task.async_generate_data(
+            hass,
+            task_name="Front door",
+            entity_id=ENTITY,
+            instructions="",
+            attachments=[{"media_content_id": "media-source://x/snapshot.jpg"}],
+        )
+
+    (body,) = gomodel.bodies("/chat/completions")
+    assert [message["role"] for message in body["messages"]] == ["system", "user"]
+    assert body["messages"][-1]["content"] == [
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,anBlZw=="}}
+    ]
+
+
 @pytest.mark.parametrize(
     "refused",
     [
