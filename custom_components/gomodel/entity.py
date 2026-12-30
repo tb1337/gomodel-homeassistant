@@ -99,7 +99,7 @@ class GoModelEntity(CoordinatorEntity[GoModelCoordinator]):
             await self.coordinator.async_request_refresh()
             return HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_auth")
         if isinstance(err, APIConnectionError):
-            self.coordinator.mark_connection_error()
+            self.coordinator.mark_connection_error(err)
             return HomeAssistantError(translation_domain=DOMAIN, translation_key="cannot_connect")
         # GoModel answered, so the entity stays available.
         self.coordinator.async_set_updated_data(None)

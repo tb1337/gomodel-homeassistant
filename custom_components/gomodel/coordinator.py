@@ -62,14 +62,17 @@ class GoModelCoordinator(DataUpdateCoordinator[None]):
     @override
     def async_set_updated_data(self, data: None) -> None:
         """Mark GoModel as answering after a request of an entity, and ask hourly again."""
+        if not self.last_update_success:
+            self.logger.info("%s answers again", self.name)
         self.update_interval = UPDATE_INTERVAL_CONNECTED
         super().async_set_updated_data(data)
 
     @callback
-    def mark_connection_error(self) -> None:
+    def mark_connection_error(self, err: Exception) -> None:
         """Mark GoModel as not answering after a request of an entity, and ask again soon."""
         self.update_interval = UPDATE_INTERVAL_DISCONNECTED
         if self.last_update_success:
+            self.logger.info("%s does not answer: %s", self.name, err)
             self.last_update_success = False
             self.async_update_listeners()
             if self._listeners and not self.hass.is_stopping:

@@ -1,6 +1,7 @@
 """The conversation agent: chat completions, tool calls and failures."""
 
 import json
+import logging
 from typing import TYPE_CHECKING, Any, override
 
 import probatio
@@ -21,7 +22,7 @@ from custom_components.gomodel.const import (
 
 from . import setup_integration
 from .conftest import LOST, chat_reply, subentry_id
-from .const import CHAT_MODEL
+from .const import CHAT_MODEL, HOST
 
 if TYPE_CHECKING:
     from freezegun.api import FrozenDateTimeFactory
@@ -271,6 +272,33 @@ async def test_unreachable_until_back(
     state = hass.states.get(AGENT)
     assert state is not None
     assert state.state != STATE_UNAVAILABLE
+
+
+async def test_outage_logged_once(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    conversation_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An outage a request finds is logged once, and so is the request GoModel answers again."""
+    caplog.set_level(logging.INFO, logger="custom_components.gomodel")
+    assert await setup_integration(hass, conversation_entry)
+    gomodel.failures["/chat/completions"] = None
+
+    await _converse(hass)
+    await _converse(hass)
+
+    assert caplog.text.count(f"{HOST} does not answer: Connection error.") == 1
+    assert "answers again" not in caplog.text
+
+    del gomodel.failures["/chat/completions"]
+    gomodel.chat_replies.extend([chat_reply("Hi there."), chat_reply("Hi there.")])
+
+    await _converse(hass)
+    await _converse(hass)
+
+    assert caplog.text.count(f"{HOST} answers again") == 1
+    assert caplog.text.count("does not answer") == 1
 
 
 async def test_refused_key(
