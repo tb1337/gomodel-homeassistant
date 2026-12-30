@@ -79,14 +79,13 @@ def chat_completions(client: AsyncOpenAI) -> AsyncCompletions:
 async def list_voices(client: AsyncOpenAI, model: str) -> list[GoModelVoice]:
     """Return the voices of a text-to-speech model (``GET /v1/audio/voices?model=``).
 
-    GoModel answers 400 for a model whose provider lists no voices.
+    GoModel answers 400 for a model whose provider lists no voices. An answer of another shape
+    lists none.
     """
     answer = await client.get(
-        "/audio/voices",
-        cast_to=dict[str, Any],
-        options={"params": {"model": model}, "timeout": TIMEOUT},
+        "/audio/voices", cast_to=object, options={"params": {"model": model}, "timeout": TIMEOUT}
     )
-    listed = answer.get("voices")
+    listed = answer.get("voices") if isinstance(answer, dict) else None
     voices: list[GoModelVoice] = []
     for voice in listed if isinstance(listed, list) else []:
         voice_id = voice.get("id") if isinstance(voice, dict) else None
