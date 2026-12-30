@@ -1,4 +1,7 @@
-"""The base entities of the GoModel integration: one device per subentry, and the chat."""
+"""The base entities of the GoModel integration: one device per subentry, and the chat.
+
+Also the attachments the chat and the AI tasks read.
+"""
 
 import base64
 import json
@@ -44,7 +47,6 @@ from .schema import adjust_schema
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
-    from pathlib import Path
 
     from homeassistant.config_entries import ConfigSubentry
     from openai.types.shared_params.response_format_json_schema import JSONSchema
@@ -136,8 +138,7 @@ class GoModelChatEntity(GoModelEntity):
         *history, last = chat_log.content
         messages = [message for content in history if (message := _to_message(content)) is not None]
         if isinstance(last, conversation.UserContent) and last.attachments:
-            files = [(attachment.path, attachment.mime_type) for attachment in last.attachments]
-            parts = await self.hass.async_add_executor_job(_file_parts, files)
+            parts = await self.hass.async_add_executor_job(_file_parts, last.attachments)
             if last.content:
                 parts.insert(0, {"type": "text", "text": last.content})
             messages.append(ChatCompletionUserMessageParam(role="user", content=parts))
@@ -191,28 +192,58 @@ def _structured_output(
     return {"name": slugify(name)[:64] or "response", "strict": True, "schema": schema}
 
 
-def _file_parts(files: list[tuple[Path, str]]) -> list[ChatCompletionContentPartParam]:
+def read_attachment(
+    attachment: conversation.Attachment, takes: Callable[[str], bool]
+) -> tuple[str, bytes]:
+    """Return an attachment's MIME type and bytes; run in the executor.
+
+    Args:
+        attachment: The file a task attaches.
+        takes: Whether the task takes a MIME type; any other file is refused, and a missing one.
+
+    """
+    mime_type = attachment.mime_type or guess_file_type(attachment.path)[0] or ""
+    mime_type = mime_type.partition(";")[0].strip().lower()
+    if mime_type == "image/jpg":
+        mime_type = "image/jpeg"
+    if not takes(mime_type):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="unsupported_file_type",
+            translation_placeholders={"file_path": str(attachment.path)},
+        )
+    try:
+        return mime_type, attachment.path.read_bytes()
+    except OSError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="file_not_found",
+            translation_placeholders={"file_path": str(attachment.path)},
+        ) from err
+
+
+def data_url(mime_type: str, content: bytes) -> str:
+    """Return a file inline: a data URL of its bytes in base64."""
+    return f"data:{mime_type};base64,{base64.b64encode(content).decode()}"
+
+
+def _chat_takes(mime_type: str) -> bool:
+    """Whether the chat takes a file: an image or a PDF."""
+    return mime_type.startswith("image/") or mime_type == "application/pdf"
+
+
+def _file_parts(attachments: list[conversation.Attachment]) -> list[ChatCompletionContentPartParam]:
     """Read images and PDFs as parts of a message; run in the executor."""
     parts: list[ChatCompletionContentPartParam] = []
-    for path, known_type in files:
-        if not path.exists():
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="file_not_found",
-                translation_placeholders={"file_path": str(path)},
+    for attachment in attachments:
+        mime_type, content = read_attachment(attachment, _chat_takes)
+        url = data_url(mime_type, content)
+        if mime_type == "application/pdf":
+            parts.append(
+                {"type": "file", "file": {"filename": attachment.path.name, "file_data": url}}
             )
-        mime_type = known_type or guess_file_type(path)[0]
-        data = f"data:{mime_type};base64,{base64.b64encode(path.read_bytes()).decode()}"
-        if mime_type and mime_type.startswith("image/"):
-            parts.append({"type": "image_url", "image_url": {"url": data}})
-        elif mime_type == "application/pdf":
-            parts.append({"type": "file", "file": {"filename": path.name, "file_data": data}})
         else:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="unsupported_file_type",
-                translation_placeholders={"file_path": str(path)},
-            )
+            parts.append({"type": "image_url", "image_url": {"url": url}})
     return parts
 
 

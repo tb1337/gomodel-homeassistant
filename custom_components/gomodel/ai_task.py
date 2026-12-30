@@ -13,7 +13,7 @@ from openai import NotFoundError
 
 from .client import decisions, images
 from .const import DOMAIN
-from .entity import GoModelChatEntity, GoModelEntity
+from .entity import GoModelChatEntity, GoModelEntity, data_url, read_attachment
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -261,42 +261,22 @@ def _unexpected(question: str) -> HomeAssistantError:
 
 def _images(attachments: list[conversation.Attachment]) -> list[DecisionInputPartUnionParam]:
     """Read the attached images as parts of the decision's input; run in the executor."""
-    parts: list[DecisionInputPartUnionParam] = []
-    for attachment in attachments:
-        mime_type, data = _read_image(attachment, DECISION_IMAGE_TYPES)
-        encoded = base64.b64encode(data).decode()
-        parts.append({"type": "input_image", "image_url": f"data:{mime_type};base64,{encoded}"})
-    return parts
+    return [
+        {
+            "type": "input_image",
+            "image_url": data_url(*read_attachment(attachment, DECISION_IMAGE_TYPES.__contains__)),
+        }
+        for attachment in attachments
+    ]
 
 
 def _image_files(attachments: list[conversation.Attachment]) -> list[tuple[str, bytes, str]]:
     """Read the attached images as files to upload for an edit; run in the executor."""
     files: list[tuple[str, bytes, str]] = []
     for attachment in attachments:
-        mime_type, data = _read_image(attachment, EDIT_IMAGE_TYPES)
-        files.append((attachment.path.name, data, mime_type))
+        mime_type, content = read_attachment(attachment, EDIT_IMAGE_TYPES.__contains__)
+        files.append((attachment.path.name, content, mime_type))
     return files
-
-
-def _read_image(attachment: conversation.Attachment, types: frozenset[str]) -> tuple[str, bytes]:
-    """Return an attached image's MIME type and bytes; refuse other files and missing ones."""
-    mime_type = attachment.mime_type.partition(";")[0].strip().lower()
-    if mime_type == "image/jpg":
-        mime_type = "image/jpeg"
-    if mime_type not in types:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="unsupported_file_type",
-            translation_placeholders={"file_path": str(attachment.path)},
-        )
-    try:
-        return mime_type, attachment.path.read_bytes()
-    except OSError as err:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="file_not_found",
-            translation_placeholders={"file_path": str(attachment.path)},
-        ) from err
 
 
 def _mime_type(data: bytes, output_format: str | None) -> str:

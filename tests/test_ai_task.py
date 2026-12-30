@@ -172,10 +172,36 @@ async def test_attachment_without_instructions(
     ]
 
 
+@pytest.mark.parametrize("named", ["image/jpg", "IMAGE/JPEG; charset=binary", ""])
+async def test_attachment_type(
+    hass: HomeAssistant,
+    gomodel: FakeGoModel,
+    ai_task_entry: MockConfigEntry,
+    tmp_path: Path,
+    named: str,
+) -> None:
+    """A type goes in lower case without parameters, JPEG as JPEG; none is read off the name."""
+    assert await setup_integration(hass, ai_task_entry)
+    gomodel.chat_replies.append(chat_reply("A parcel at the door."))
+    snapshot = tmp_path / "snapshot.jpg"
+    snapshot.write_bytes(b"jpeg")
+    media = media_source.PlayMedia(url="/snapshot.jpg", mime_type=named, path=snapshot)
+
+    with patch("homeassistant.components.media_source.async_resolve_media", return_value=media):
+        await _generate(hass, attachments=[{"media_content_id": "media-source://x/snapshot.jpg"}])
+
+    (body,) = gomodel.bodies("/chat/completions")
+    assert body["messages"][-1]["content"][-1] == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64,anBlZw=="},
+    }
+
+
 @pytest.mark.parametrize(
     "refused",
     [
         Refused("notes.txt", "text/plain", b"text", "unsupported_file_type"),
+        Refused("gone.txt", "text/plain", None, "unsupported_file_type"),
         Refused("gone.jpg", "image/jpeg", None, "file_not_found"),
     ],
 )
@@ -186,7 +212,7 @@ async def test_attachment_refused(
     tmp_path: Path,
     refused: Refused,
 ) -> None:
-    """A file that is no image or PDF, or that is gone, fails before GoModel is asked."""
+    """A file that is no image or PDF, there or not, or an image that is gone fails unsent."""
     assert await setup_integration(hass, ai_task_entry)
     path = tmp_path / refused.name
     if refused.content is not None:
