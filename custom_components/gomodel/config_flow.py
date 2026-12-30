@@ -207,9 +207,28 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         """Start without the models, which the form fetches."""
         self.models: list[GoModelModel] = []
 
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Add a subentry."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a subentry."""
+        return await self.async_step_init(user_input)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Ask for the model and what else the subentry needs."""
+        raise NotImplementedError
+
     @property
     def _is_new(self) -> bool:
         return self.source == SOURCE_USER
+
+    @property
+    def _options(self) -> dict[str, Any]:
+        """Return the options of the subentry to change; a new one has none."""
+        return {} if self._is_new else dict(self._get_reconfigure_subentry().data)
 
     @property
     def _client(self) -> AsyncOpenAI:
@@ -245,13 +264,7 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
         """Offer the fetched models by name, sorted."""
         return SelectSelector(
             SelectSelectorConfig(
-                options=[
-                    SelectOptionDict(
-                        value=model.id,
-                        label=model.id if model.name == model.id else f"{model.name} ({model.id})",
-                    )
-                    for model in self.models
-                ],
+                options=[_option(model.id, model.name) for model in self.models],
                 custom_value=custom_value,
                 mode=SelectSelectorMode.DROPDOWN,
                 sort=True,
@@ -274,29 +287,16 @@ class ConversationFlow(GoModelSubentryFlow):
     modes = CHAT_MODES
     default_name = "GoModel Conversation"
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a conversation agent, with the recommended prompt and tools."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a conversation agent."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Ask for the model, the prompt and the AI tools."""
+        """Ask for the model, the prompt and the AI tools, with the recommended ones at first."""
         if user_input is not None:
             if not user_input.get(CONF_LLM_HASS_API):
                 user_input.pop(CONF_LLM_HASS_API, None)
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = (
-            dict(RECOMMENDED_CONVERSATION_OPTIONS)
-            if self._is_new
-            else dict(self._get_reconfigure_subentry().data)
-        )
+        options = dict(RECOMMENDED_CONVERSATION_OPTIONS) if self._is_new else self._options
         apis = [
             SelectOptionDict(value=api.id, label=api.name) for api in llm.async_get_apis(self.hass)
         ]
@@ -327,23 +327,14 @@ class ModelOnlyFlow(GoModelSubentryFlow):
     # Whether a model GoModel does not list may be typed.
     custom_model = False
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add the entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change the entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model."""
         if user_input is not None:
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         schema = probatio.Schema(
             {
                 **self._name_field(),
@@ -404,16 +395,7 @@ class STTFlow(GoModelSubentryFlow):
     modes = TRANSCRIPTION_MODES
     default_name = "GoModel STT"
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a speech-to-text entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a speech-to-text entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model and, if wanted, a prompt and keywords."""
         if user_input is not None:
@@ -423,7 +405,7 @@ class STTFlow(GoModelSubentryFlow):
             return self._save(user_input)
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         custom: FieldCondition = {"field": CONF_CUSTOM_PROMPT_KEYWORDS, "value": True}
         schema = probatio.Schema(
             {
@@ -454,16 +436,7 @@ class TTSFlow(GoModelSubentryFlow):
         self.data: dict[str, Any] = {}
         self.voices: list[GoModelVoice] = []
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        """Add a text-to-speech entity."""
-        return await self.async_step_init(user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a text-to-speech entity."""
-        return await self.async_step_init(user_input)
-
+    @override
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Ask for the model."""
         if user_input is not None:
@@ -471,7 +444,7 @@ class TTSFlow(GoModelSubentryFlow):
             return await self.async_step_voice()
         if reason := await self._fetch_models():
             return self.async_abort(reason=reason)
-        options = {} if self._is_new else dict(self._get_reconfigure_subentry().data)
+        options = self._options
         schema = probatio.Schema(
             {**self._name_field(), probatio.Required(CONF_MODEL): self._model_selector()}
         )
@@ -500,24 +473,14 @@ class TTSFlow(GoModelSubentryFlow):
         if self.voices:
             selector = SelectSelector(
                 SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(
-                            value=voice.id,
-                            label=voice.id
-                            if voice.name == voice.id
-                            else f"{voice.name} ({voice.id})",
-                        )
-                        for voice in self.voices
-                    ],
+                    options=[_option(voice.id, voice.name) for voice in self.voices],
                     custom_value=True,
                     mode=SelectSelectorMode.DROPDOWN,
                 )
             )
         suggested = {}
-        if not self._is_new:
-            current = self._get_reconfigure_subentry().data
-            if current[CONF_MODEL] == self.data[CONF_MODEL]:
-                suggested = {CONF_VOICE: current[CONF_VOICE]}
+        if (current := self._options).get(CONF_MODEL) == self.data[CONF_MODEL]:
+            suggested = {CONF_VOICE: current[CONF_VOICE]}
         return self.async_show_form(
             step_id="voice",
             data_schema=self.add_suggested_values_to_schema(
@@ -526,6 +489,11 @@ class TTSFlow(GoModelSubentryFlow):
             errors=errors,
             description_placeholders={"model": self.data[CONF_MODEL]},
         )
+
+
+def _option(value: str, name: str) -> SelectOptionDict:
+    """Offer a model or a voice by its name, with its id where the two differ."""
+    return SelectOptionDict(value=value, label=value if name == value else f"{name} ({value})")
 
 
 def _host(url: str) -> str:

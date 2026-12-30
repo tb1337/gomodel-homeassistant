@@ -45,19 +45,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add an AI task entity for each subentry of AI task data, evaluation or images."""
-    for subentry in entry.get_subentries_of_type("ai_task_data"):
-        async_add_entities(
-            [GoModelAITaskDataEntity(entry, subentry)], config_subentry_id=subentry.subentry_id
-        )
-    for subentry in entry.get_subentries_of_type("ai_task_evaluate"):
-        async_add_entities(
-            [GoModelAITaskEvaluateEntity(entry, subentry)],
-            config_subentry_id=subentry.subentry_id,
-        )
-    for subentry in entry.get_subentries_of_type("ai_task_image"):
-        async_add_entities(
-            [GoModelAITaskImageEntity(entry, subentry)], config_subentry_id=subentry.subentry_id
-        )
+    entities: dict[str, type[GoModelEntity]] = {
+        "ai_task_data": GoModelAITaskDataEntity,
+        "ai_task_evaluate": GoModelAITaskEvaluateEntity,
+        "ai_task_image": GoModelAITaskImageEntity,
+    }
+    for kind, entity in entities.items():
+        for subentry in entry.get_subentries_of_type(kind):
+            async_add_entities([entity(entry, subentry)], config_subentry_id=subentry.subentry_id)
 
 
 class GoModelAITaskDataEntity(GoModelChatEntity, ai_task.AITaskEntity):
