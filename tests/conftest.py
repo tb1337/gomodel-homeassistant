@@ -134,20 +134,20 @@ class FakeGoModel:
             return _error(400)
         return httpx2.Response(200, json={"voices": self.voices})
 
+    def sent(self, path: str) -> list[httpx2.Request]:
+        """Return the requests sent to ``path``."""
+        return [
+            request for request in self.requests if request.url.path.removeprefix("/v1") == path
+        ]
+
     def bodies(self, path: str) -> list[dict[str, Any]]:
         """Return the JSON bodies sent to ``path``."""
-        return [
-            json.loads(request.content)
-            for request in self.requests
-            if request.url.path.removeprefix("/v1") == path
-        ]
+        return [json.loads(request.content) for request in self.sent(path)]
 
     def forms(self, path: str) -> list[dict[str, list[bytes]]]:
         """Return the fields of the multipart bodies sent to ``path``, each a list of values."""
         forms: list[dict[str, list[bytes]]] = []
-        for request in self.requests:
-            if request.url.path.removeprefix("/v1") != path:
-                continue
+        for request in self.sent(path):
             head = f"Content-Type: {request.headers['Content-Type']}\r\n\r\n".encode()
             message = BytesParser(policy=HTTP).parsebytes(head + request.content)
             fields: dict[str, list[bytes]] = {}

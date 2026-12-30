@@ -42,6 +42,7 @@ from .client import (
     decisions_available,
     list_models,
     list_voices,
+    without_retries,
 )
 from .const import (
     CHAT_MODES,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from homeassistant.helpers.field_visibility import FieldCondition
+    from openai import AsyncOpenAI
 
     from .client import GoModelModel
     from .coordinator import GoModelConfigEntry
@@ -178,7 +180,7 @@ class GoModelConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
         """Ask GoModel at ``data`` for its models and return the error to show, if any."""
         try:
-            await list_models(await create_client(self.hass, data))
+            await list_models(without_retries(await create_client(self.hass, data)))
         except OpenAIError as err:
             return {"base": connect_error(err)}
         except Exception:
@@ -203,13 +205,18 @@ class GoModelSubentryFlow(ConfigSubentryFlow):
     def _is_new(self) -> bool:
         return self.source == SOURCE_USER
 
+    @property
+    def _client(self) -> AsyncOpenAI:
+        """Return the client of the loaded entry, asking once."""
+        entry: GoModelConfigEntry = self._get_entry()
+        return without_retries(entry.runtime_data.client)
+
     async def _fetch_models(self) -> str | None:
         """Fetch the models of the subentry's modes; return why it failed, if it did."""
-        entry: GoModelConfigEntry = self._get_entry()
-        if entry.state is not ConfigEntryState.LOADED:
+        if self._get_entry().state is not ConfigEntryState.LOADED:
             return "entry_not_loaded"
         try:
-            models = await list_models(entry.runtime_data.client)
+            models = await list_models(self._client)
         except OpenAIError as err:
             return connect_error(err)
         except Exception:
@@ -365,9 +372,8 @@ class AITaskEvaluateFlow(ModelOnlyFlow):
         """Fetch the decision models; stop where GoModel answers no decisions."""
         if reason := await super()._fetch_models():
             return reason
-        entry: GoModelConfigEntry = self._get_entry()
         try:
-            available = await decisions_available(entry.runtime_data.client)
+            available = await decisions_available(self._client)
         except OpenAIError as err:
             return connect_error(err)
         return None if available else "no_decisions"
@@ -472,9 +478,8 @@ class TTSFlow(GoModelSubentryFlow):
         """Ask for a voice of the model; type one where GoModel lists none."""
         if user_input is not None:
             return self._save({**self.data, CONF_VOICE: user_input[CONF_VOICE].strip()})
-        entry: GoModelConfigEntry = self._get_entry()
         try:
-            voices = await list_voices(entry.runtime_data.client, self.data[CONF_MODEL])
+            voices = await list_voices(self._client, self.data[CONF_MODEL])
         except BadRequestError:
             # The model's provider lists no voices.
             voices = []

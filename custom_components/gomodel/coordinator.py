@@ -9,7 +9,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from openai import AuthenticationError, OpenAIError, PermissionDeniedError
 
-from .client import list_models
+from .client import list_models, without_retries
 from .const import DOMAIN, UPDATE_INTERVAL_CONNECTED, UPDATE_INTERVAL_DISCONNECTED
 
 if TYPE_CHECKING:
@@ -22,7 +22,10 @@ type GoModelConfigEntry = ConfigEntry[GoModelCoordinator]
 
 
 class GoModelCoordinator(DataUpdateCoordinator[None]):
-    """Own the client and ask GoModel for its models, more often while it does not answer."""
+    """Own the client and ask GoModel for its models, more often while it does not answer.
+
+    It asks once each time: it tries again by itself.
+    """
 
     config_entry: GoModelConfigEntry
 
@@ -39,13 +42,14 @@ class GoModelCoordinator(DataUpdateCoordinator[None]):
             always_update=False,
         )
         self.client = client
+        self._once = without_retries(client)
 
     @override
     async def _async_update_data(self) -> None:
         """Ask for the models; a refused key starts the reauthentication."""
         self.update_interval = UPDATE_INTERVAL_DISCONNECTED
         try:
-            await list_models(self.client)
+            await list_models(self._once)
         except (AuthenticationError, PermissionDeniedError) as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"

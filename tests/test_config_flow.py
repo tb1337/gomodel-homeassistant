@@ -92,7 +92,7 @@ async def test_user(hass: HomeAssistant, gomodel: FakeGoModel, entered: str) -> 
 async def test_user_errors(
     hass: HomeAssistant, gomodel: FakeGoModel, status: int | None, error: str
 ) -> None:
-    """A refusal or no answer shows its error, and the form takes the address again."""
+    """A refusal or no answer shows its error at once, and the form takes the address again."""
     gomodel.status = status
     flow_id = await _start(hass)
 
@@ -102,6 +102,7 @@ async def test_user_errors(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": error}
+    assert len(gomodel.requests) == 1
 
     gomodel.status = 200
     result = await hass.config_entries.flow.async_configure(
@@ -304,14 +305,16 @@ async def test_conversation_models_fail(
     status: int | None,
     reason: str,
 ) -> None:
-    """Models GoModel does not list end the flow with the reason."""
+    """Models GoModel does not list end the flow with the reason, after one request."""
     assert await setup_integration(hass, config_entry)
     gomodel.failures["/models"] = status
+    gomodel.requests.clear()
 
     result = await _start_conversation(hass, config_entry)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.requests) == 1
 
 
 @pytest.mark.usefixtures("gomodel")
@@ -509,7 +512,7 @@ async def test_tts_voices_fail(
     status: int | None,
     reason: str,
 ) -> None:
-    """Voices GoModel does not list for another reason end the flow."""
+    """Voices GoModel does not list for another reason end the flow, after one request."""
     assert await setup_integration(hass, config_entry)
     result = await _start_tts(hass, config_entry)
     gomodel.failures["/audio/voices"] = status
@@ -520,6 +523,7 @@ async def test_tts_voices_fail(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.sent("/audio/voices")) == 1
 
 
 @pytest.mark.parametrize(
@@ -687,6 +691,7 @@ async def test_evaluate_without_decisions(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
+    assert len(gomodel.sent("/decisions")) == 1
 
 
 async def test_reconfigure(

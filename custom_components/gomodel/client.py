@@ -61,6 +61,11 @@ async def create_client(hass: HomeAssistant, data: Mapping[str, Any]) -> AsyncOp
     return client
 
 
+def without_retries(client: AsyncOpenAI) -> AsyncOpenAI:
+    """Return ``client`` asking once: the coordinator and the flows do not wait for retries."""
+    return client.with_options(max_retries=0)
+
+
 async def list_models(client: AsyncOpenAI) -> list[GoModelModel]:
     """Return the models GoModel offers the key (``GET /v1/models``)."""
     return [_model(model) async for model in AsyncModels(client).list(timeout=TIMEOUT)]

@@ -76,7 +76,9 @@ CI also runs hassfest, Home Assistant's own check of the integration, from its i
 - The coordinator asks for the models (`GET /v1/models`) at setup, then hourly while GoModel
   answers and every minute while it does not; Home Assistant refreshes a coordinator on its
   interval only while an entity listens to it. A refused key (401, 403) starts the
-  reauthentication.
+  reauthentication. The coordinator and the flows ask once (`without_retries`): the coordinator
+  tries again by itself, and a flow shows its error at once. Only a request of an entity is
+  tried again by the client.
 - Each entity belongs to a subentry, one kind of subentry per kind of entity; the subentry is
   its device (a service) and names it after its model. An entity sends every request through
   `GoModelEntity._request`, which tells the coordinator what the answer says about GoModel: a

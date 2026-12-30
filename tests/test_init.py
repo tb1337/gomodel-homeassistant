@@ -66,7 +66,7 @@ async def test_setup_refused_key(
 async def test_setup_not_ready(
     hass: HomeAssistant, gomodel: FakeGoModel, config_entry: MockConfigEntry, status: int | None
 ) -> None:
-    """A GoModel that fails or does not answer is tried again later."""
+    """A GoModel that fails or does not answer is asked once, and tried again later."""
     gomodel.status = status
 
     assert not await setup_integration(hass, config_entry)
@@ -74,6 +74,7 @@ async def test_setup_not_ready(
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
     assert config_entry.reason == "Failed to connect to GoModel"
     assert not _reauth_started(hass)
+    assert len(gomodel.requests) == 1
 
 
 async def test_coordinator_asks_more_often_while_gomodel_is_down(

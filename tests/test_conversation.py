@@ -248,7 +248,10 @@ async def test_unreachable_until_back(
     conversation_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """A GoModel that does not answer makes the agent unavailable until it answers again."""
+    """A GoModel that does not answer makes the agent unavailable until it answers again.
+
+    The client tries an entity's request again before it gives up.
+    """
     assert await setup_integration(hass, conversation_entry)
     gomodel.failures["/chat/completions"] = None
 
@@ -256,6 +259,7 @@ async def test_unreachable_until_back(
     await hass.async_block_till_done()
 
     assert result.response.response_type is intent.IntentResponseType.ERROR
+    assert len(gomodel.sent("/chat/completions")) > 1
     state = hass.states.get(AGENT)
     assert state is not None
     assert state.state == STATE_UNAVAILABLE
